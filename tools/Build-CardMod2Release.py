@@ -122,7 +122,7 @@ def build(args):
     shutil.copyfile(spec,output/spec.name)
     evidence=output/"verification"
     evidence.mkdir()
-    for name in ("python-tests.log","go-test.log","go-card-final.log","go-vet.log","go-full-input.log","build-server.log","build-linux.log","apk-signature.log"):
+    for name in ("python-tests.log","go-test.log","go-card-final.log","go-vet.log","go-full-input.log","build-server.log","build-linux.log","apk-signature.log","apk-version.log","pc-build.log","android-build.log"):
         if (generated/name).is_file():shutil.copyfile(generated/name,evidence/name)
     for platform in ("pc","android"):
         (evidence/(platform+"-receipt.json")).write_bytes(encoded(platform_receipts[platform]))
@@ -130,6 +130,10 @@ def build(args):
     note=f"""# 卡牌魔改2最终配套包
 
 本包实装最终MD的12组60张卡，火属性莫德雷德也包含在内。基于本地main提交 {base}（作者2.0.4），源码差异含codex/modded相对main的既有修改及本次新增文件。
+
+本次修订包含已确认的1–99级成长曲线、按等级取值的原生技能描述，以及60张卡和25个祝福／衍生程序的缩略显示修复。珀西瓦尔缩略显示增益点数，兰斯洛特显示降抗点数；其余显示口径见最终MD。
+
+本包同时包含四组队长减费条件、兰斯洛特追伤与降抗同值、崔斯坦3回合3枚护盾，以及独立被动描述中的能量用词与条件标题整理。版本仍为2.0.4；服务端包沿用作者2.0.4累计更新内容并加入本分支全部魔改，源码补丁完整包含相对上述main的差异。
 
 ## 文件
 - KairiseiMA-Server-Update.zip：作者2.0.4累计更新内容，加上本次60张卡的服务端主表、PC与Android各自的热更新资源、重新编译的Windows/Linux amd64/Linux arm64服务端。
@@ -149,9 +153,12 @@ def build(args):
 
 ## 已确认的规则
 - 独立被动HP上限增益为全等级固定12000。
-- 具有HP上限增益的绝技／祝福，99级最高档基础增益为102838。
+- 帕罗米德99级最高档HP增益为101838；珀西瓦尔祝福和佩里亚丝富豪档为102838。
 - 欧文奋起：满足主卡组条件时开局赋予全队，整场战斗各可发动1次，恢复各自30%HP；没有9回合到期。
-- 主体、祝福、衍生卡分别遵守5分支／每分支5槽／最多2直接条件；独立被动最多2档。
+- 主体、祝福、衍生卡分别遵守5分支／每分支5槽／最多2直接条件；独立被动保留基础／强化2档，其中高文、欧文、卡拉德克、佩里亚丝结合队长条件各用4个分支。
+- 上述四组仅在本卡编为队长时提供圣王型减1C与原始费用≥5C减2C，其他被动按原条件发动。
+- 兰斯洛特追加伤害与降抗各级同值，99级普通／强化为157560／787800。
+- 崔斯坦全队对应属性全护盾改为3回合、3枚，游戏内描述不展示阈值说明。
 - 攻击与降抗使用卡牌属性；防护属性按最终MD的火→风、冰→火、风→冰、光→暗、暗→光对应。
 
 ## 验证范围

@@ -1,10 +1,11 @@
 """Build all 60 cards from the approved final MD into an isolated resource set."""
 import argparse
 from collections import Counter
-import csv, hashlib, io, json, re, shutil
+import csv, hashlib, io, json, shutil
 from pathlib import Path
+from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="921c0962c8a849eaad0a1f48085bb4cd9d8dab8d58c654144f82fc76a499728e"
+SPEC_SHA256="5ce88fc8b9faa321e334539ba5fa8bbd9be4fa54c7092a38cba8bdd74f4da770"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -13,8 +14,14 @@ HOLY_KING_TAG="20020014"
 FAMILIES=(("莫德雷德",10219001),("兰斯洛特",10219021),("高文",11001205),("崔斯坦",10219006),("欧文",10219026),("加拉哈德",11001210),("加雷斯",10219011),("贝德维尔",10219031),("卡拉德克",11001215),("帕罗米德",10219016),("珀西瓦尔",10219036),("佩里亚丝",11001220))
 CARD_IDS={start+n for _,start in FAMILIES for n in range(5)}
 TABLES=("card.csv","skill_player.csv","skill_role_player.csv","support_skill.csv","support_skill_role.csv")
-EXPECTED_SLOTS=((4,5,4,5),(5,5),(4,5,5),(5,5),(5,5,5),(5,4),(4,5),(4,5,4,5),(4,5,4,5),(4,5,3,5),(5,),(3,5,5,4,5))
-PASSIVE_SLOTS=((2,3),(4,5),(3,4),(3,4),(4,5),(1,5),(4,5),(4,5),(3,4),(2,3),(2,4),(3,5))
+EXPECTED_SLOTS=((4,5,4,5),(5,5),(4,5,5),(5,5),(5,5,5),(5,4),(4,5),(4,5,4,5),(4,5,4,5),(3,4,5,5),(5,),(3,5,5,4,5))
+PASSIVE_SLOTS=((2,3),(4,5),(1,2,3,4),(3,4),(2,3,4,5),(1,5),(4,5),(4,5),(1,2,3,4),(2,3),(2,4),(1,3,3,5))
+DISPLAY_CALL_FAMILIES=(1,5,9,10)
+# CSV column 4 selects a tooltip parameter; column 5 selects the battle producer.
+THUMBNAIL_EFFECTS=(("ATTACK_AA",1),("ATTR_DEF_DOWN",2),("PARAM_LIMIT_BREAK_FIXED",1),
+                   ("COVERING",1),("ATTR_CUT_ATTACK",1),("BURST_GAUGE_QUICK_UP",1),
+                   ("WEAKNESS",1),("ATTACK_AA",1),("PARAM_LIMIT_BREAK_FIXED",1),
+                   ("REGENERATE_FIXED",1),("ATK_UP_BY_SELF_PARAM",2),("BURST_GAUGE_QUICK_UP",1))
 
 def require(ok,message):
     if not ok: raise ValueError(message)
@@ -40,11 +47,11 @@ def replace_cards(raw,replacements,originals):
         bom=b"\xef\xbb\xbf" if line.startswith(b"\xef\xbb\xbf") else b""
         lines[i]=bom+encode_rows([replacement]).rstrip(b"\n")+ending
     return b"".join(lines)
-def growth(target,multiplier=1):
-    q=target//196
+def growth(target,multiplier=1,linear=False):
+    q=target//(99 if linear else 196)
     return (target-99*q)*multiplier,q*multiplier
-def level_value(target,level,multiplier=1):
-    b,q=growth(target,multiplier)
+def level_value(target,level,multiplier=1,linear=False):
+    b,q=growth(target,multiplier,linear)
     return b+q*level
 def skill(base,skill_id,role_id,priority,description,conditions=()):
     row=base.copy()
@@ -71,61 +78,33 @@ def validate_programs(skills,roles,known_conditions,known_functions):
         require(all(row[i] in known_conditions|{"","NONE"} for i in (36,42)),f"Unknown client condition {row[0]}")
         require(row[49] in counts and 1<=int(row[5])<=counts[row[49]],f"Invalid display role {row[0]}")
     require(all(r[8] in known_functions for r in roles),"Unknown client effect")
-def descriptions(spec,family,element,guard):
-    block=spec.split(f"## {family+1}. ",1)[1].split("\n## ",1)[0]
-    active,passive=block.split("### 绝技",1)[1].split("### 独立被动",1)
-    call=""
-    for marker in ("**祝福：**","**衍生卡：3C"):
-        if marker in active:
-            active,call=active.split(marker,1)
-            call=marker+call
-            break
-    def clean(text,active):
-        lines=[];headers=[]
-        for line in text.splitlines():
-            line=line.strip()
-            if line.startswith("|"):
-                cells=[x.strip() for x in line.strip("|").split("|")]
-                if all(re.fullmatch(r"[-: ]+",x) for x in cells): continue
-                if not headers: headers=cells;continue
-                useful=[f"{key}：{value}" for key,value in zip(headers,cells) if "槽" not in key or "圣剑" in key]
-                if len(useful)>1: lines.append("；".join(useful))
-                continue
-            headers=[]
-            if not line or line.startswith(("槽位","共2档","**本体","本体：","衍生卡：","**基础兜底")): continue
-            if "槽" in line and ("分支" in line or "分别计槽" in line): continue
-            line=re.sub(r"[*\x60]","",line).lstrip("- ")
-            lines.append(line)
-        text="<br>".join(["【点数按99级标示；实际按技能等级成长】" if active else "【独立被动：全等级固定】",*lines])
-        return re.sub(r"[*\x60]","",text).replace("对应防护属性",guard+"属性").replace("本属性",element+"属性")
-    return clean(active,True),clean(passive,False),clean(call,True) if call else ""
-
-def build_programs(family,index,attr,active_base,passive_base,templates,spec,token_id):
+def build_programs(family,index,attr,active_base,passive_base,templates,token_id):
     attribute,guard=ATTRIBUTES[attr],GUARDS[attr]
     active_id,passive_id,call_id=93000000+index*100,93000050+index*100,93000020+index*100
     active,active_roles,passive,passive_roles=[],[],[],[]
     a,p=active_base.copy(),passive_base.copy()
     a[14]=str((9,1,1,3,1,1,2,9,1,1,1,1)[family])
     p[9]="PASSIVE";a[11]=p[11]=attribute
-    active_text,passive_text,call_text=descriptions(spec,family,ELEMENTS[attr],ELEMENTS[ATTRIBUTES.index(guard)])
+    if family==9: a[7]="REGENERATE"
+    active_text,passive_text,call_text=descriptions(family,ELEMENTS[attr],ELEMENTS[ATTRIBUTES.index(guard)])
     def r(fn,target,*args,chain=0): return role(templates[fn],fn,target,*args,chain=chain)
-    def fixed(fn,target,param,amount,turns=99,growing=False,multiplier=1):
-        b,q=growth(amount,multiplier) if growing else (amount*multiplier,0)
+    def fixed(fn,target,param,amount,turns=99,growing=False,multiplier=1,linear=False):
+        b,q=growth(amount,multiplier,linear) if growing else (amount*multiplier,0)
         return r(fn,target,turns,param,1,b*1000,q*1000,0)
-    def pair(fn,target,params,amount,turns=99,growing=False,multiplier=1):
-        return [fixed(fn,target,x,amount,turns,growing,multiplier) for x in params]
+    def pair(fn,target,params,amount,turns=99,growing=False,multiplier=1,linear=False):
+        return [fixed(fn,target,x,amount,turns,growing,multiplier,linear) for x in params]
     def scaled(fn,target,params,source,rate,per_level,turns):
         return [r(fn,target,turns,x,source,rate*10,0,per_level,0) for x in params]
-    def resist(fn,amount,multiplier=1):
-        b,q=growth(amount,multiplier)
+    def resist(fn,amount,multiplier=1,linear=False):
+        b,q=growth(amount,multiplier,linear)
         return r(fn,"ENEMY_ALL" if fn=="ATTR_DEF_DOWN" else "FRIEND_ALL",3,0,0,b,q*1000,attribute if fn=="ATTR_DEF_DOWN" else guard)
     def enchant(amount,multiplier=1):
-        b,q=growth(amount,multiplier)
+        b,q=growth(amount,multiplier,linear=True)
         return r("ENCHANT","FRIEND_ALL",3,b,1000,0,q,attribute)
     def gauge(amount): return r("BURST_GAUGE_QUICK_UP","FRIEND_ALL",amount,0)
     def bless(): return r("BLESS","SELF",4,0,1)
-    def heal(amount):
-        b,q=growth(amount)
+    def heal(amount,linear=False):
+        b,q=growth(amount,linear=linear)
         return r("HEAL_FIXED","FRIEND_ALL",b,q*1000,0,0,"MND")
     def damage(target,rate,kind="ALL"): return r("DAMAGE_BOOST",target,99,rate*10,0,0,0,attribute,kind,0,0)
     def boost(fn,target,rate,param=None):
@@ -152,21 +131,21 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
             effects += [attack(329803,1000,7 if mask&2 else 4,source,int(old[30] or 0),int(old[26])),gauge(50),r("TRANCE_GAUGE_VALUE_DOWN","ENEMY_ALL","TRANCE",20,0)]
             add(effects,cond)
     elif family==1:
-        for n in (1,5): add([resist("ATTR_DEF_DOWN",157560,n),enchant(157560,n),gauge(20 if n==1 else 30),r("BLESS_TURN_UP","SELF",1,"NULL"),bless()],attr_two if n==5 else [])
+        for n in (1,5): add([resist("ATTR_DEF_DOWN",157560,n,True),enchant(157560,n),gauge(20 if n==1 else 30),r("BLESS_TURN_UP","SELF",1,"NULL"),bless()],attr_two if n==5 else [])
     elif family==2:
         for n,target,cond in [(1,"SELF",[]),(2,"SELF",attr_two),(3,"FRIEND_ALL",attr_two+chain4)]:
-            effects=pair("ATK_UP_FIXED",target,("ATK","INT"),41775,3,True,n)+pair("PARAM_LIMIT_BREAK_FIXED",target,("ATK","INT"),41775,3,True,n)
+            effects=pair("ATK_UP_FIXED",target,("ATK","INT"),41775,3,True,n,True)+pair("PARAM_LIMIT_BREAK_FIXED",target,("ATK","INT"),41775,3,True,n,True)
             if n>1: effects.append(r("CARD_SEARCH","SELF",1,"NULL","NULL",ROUND_TABLE_TAG))
             add(effects,cond)
     elif family==3:
         b,q=growth(1000000)
         for rate in (15,18):
-            effects=[r("COVERING","SELF",1,900,0,"NULL","ALL"),r("ATTACK_BARRIER_APPOINT_ATTR","FRIEND_ALL",1,b,q,2,"ALL",guard)]
+            effects=[r("COVERING","SELF",1,900,0,"NULL","ALL"),r("ATTACK_BARRIER_APPOINT_ATTR","FRIEND_ALL",3,b,q,3,"ALL",guard)]
             effects+=scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"INT",rate,100,2)+[bless()]
             add(effects,[("SELF_OTHER_PLAY_SKILL_KIND","DEFENSE",1)] if rate==18 else [])
     elif family==4:
         for n,rate,res in [(1,10,31007),(2,30,62015),(3,50,93023)]:
-            add([r("ATTR_CUT_ATTACK","FRIEND_ALL",1,0,rate*10,0,guard,"ALL"),enchant(240000,n),resist("ATTR_DEF_UP",res),gauge(n*10),r("DEAL_BONUS","FRIEND_ALL",4)],[("SELF_PLAY_COST_TOTAL",3 if n==2 else 7,0)] if n>1 else [])
+            add([r("ATTR_CUT_ATTACK","FRIEND_ALL",1,0,rate*10,0,guard,"ALL"),enchant(396000,n),resist("ATTR_DEF_UP",res,linear=True),gauge(n*10),r("DEAL_BONUS","FRIEND_ALL",4)],[("SELF_PLAY_COST_TOTAL",3 if n==2 else 7,0)] if n>1 else [])
     elif family==5:
         for rich in (False,True):
             effects=[gauge(20)]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",15,82,3)
@@ -180,13 +159,14 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
     elif family==8:
         for mask in range(4):
             n=1+bool(mask&1)+bool(mask&2)
-            effects=[fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",30843,3,True,n),fixed("ATK_UP_FIXED","FRIEND_ALL","INT",20052,3,True,n),resist("ATTR_DEF_DOWN",310077,n),gauge(20)]
+            effects=[fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",30843,3,True,n,True),fixed("ATK_UP_FIXED","FRIEND_ALL","INT",20052,3,True,n,True),resist("ATTR_DEF_DOWN",310077,n,True),gauge(20)]
             if mask&1: effects.append(r("CARD_SEARCH","SELF",1,"NULL","NULL",ROUND_TABLE_TAG))
             add(effects,(attr_two if mask&1 else [])+(chain4 if mask&2 else []))
     elif family==9:
-        for early,multiple,priority in [(True,False,1),(True,True,3),(False,False,0),(False,True,2)]:
-            n=2 if early else 1;b,q=growth(10010,n)
-            effects=[r("REGENERATE_FIXED","FRIEND_ALL",99,b,q*1000,0,0,"MND"),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",51419,99,True,n),r("CRITICAL_UP","FRIEND_ALL",99,1000*n,0)]
+        # Deck thumbnails read the first branch: keep the unconditional base first.
+        for early,multiple,priority in [(False,False,0),(True,False,1),(False,True,2),(True,True,3)]:
+            n=2 if early else 1;b,q=growth(10010,n,True)
+            effects=[r("REGENERATE_FIXED","FRIEND_ALL",99,b,q*1000,0,0,"MND"),r("ATK_UP_FIXED","FRIEND_ALL",99,"MAX_HP",1,1419000*n,500000*n,0),r("CRITICAL_UP","FRIEND_ALL",99,1000*n,0)]
             if early or multiple: effects.append(gauge(20*(int(early)+int(multiple))))
             if multiple: effects.append(bless())
             add(effects,([("TURN",0,2)] if early else [])+(two if multiple else []),priority)
@@ -194,9 +174,9 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
         add(scaled("ATK_UP_BY_SELF_PARAM","FRIEND_ALL",("ATK","INT"),"HP",10,206,4)+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"HP",10,206,4)+[bless()])
     elif family==11:
         for job in (None,"MERCENARY","MILLIONAIRE","THIEF","SINGER"):
-            effects=[heal(20854),gauge(20),r("CARD_SEARCH","SELF",1,"NULL","NULL",ROUND_TABLE_TAG)]
+            effects=[heal(20854,linear=True),gauge(20),r("CARD_SEARCH","SELF",1,"NULL","NULL",ROUND_TABLE_TAG)]
             if job=="MERCENARY": effects+=counted("FRIEND_ALL",5)
-            elif job=="MILLIONAIRE": effects += [enchant(620114),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",102838,3,True)]
+            elif job=="MILLIONAIRE": effects += [enchant(1188000),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",102838,3,True)]
             elif job=="THIEF": effects.append(resist("ATTR_DEF_DOWN",1240308))
             elif job=="SINGER": effects += [r("CRITICAL_DAMAGE_BOOST","FRIEND_ALL",1,150),r("CRITICAL_UP","FRIEND_ALL",1,1000,0)]
             add(effects,[("TARGET_JOB_TYPE",job)] if job else [])
@@ -212,7 +192,10 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
         return s
     require(tuple(len(x[0]) for x in variants)==EXPECTED_SLOTS[family],f"Active slots {family}")
     for v,(effects,conditions,priority) in enumerate(variants):
-        emit(active,active_roles,a,active_id,v,effects,conditions,priority,active_text,templates["active_visual"])
+        s=emit(active,active_roles,a,active_id,v,effects,conditions,priority,active_text,templates["active_visual"])
+        function,parameter=THUMBNAIL_EFFECTS[family]
+        display_index=next(i for i,e in enumerate(effects) if e[8]==function)
+        s[4],s[5]=str(display_index*10+parameter),str(display_index+1)
     call_effects=None
     if family==1: call_effects=[attack(10180,300,7)]+pair("ATK_UP_FIXED","SELF",("ATK","INT"),6080,3,True)+scaled("ATK_UP_BY_SELF_PARAM","SELF",("ATK","INT"),"HP",25,0,3)
     elif family==3: call_effects=[gauge(30),r("DEAL_BONUS","FRIEND_ALL",4)]
@@ -223,10 +206,16 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
     elif family==10: call_effects=[heal(27904)]+pair("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL",("ATK","INT"),100000,4,True)+[gauge(25),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",102838,3,True)]
     if call_effects:
         c=a.copy();c[1]=FAMILIES[family][0]+("衍生卡" if family==5 else "祝福")
+        c[7]={1:"ATTACK",3:"PER_SUCCESS",5:"ATTACK",9:"PARAM_UP",10:"HEAL"}[family]
         c[10],c[13],c[14],c[19]=("ATTACK","PHYSICS","3","ENEMY_ALL") if family==5 else ("SUPPORT","MAGIC","0","SELF")
         if family==1: c[10],c[13],c[19]="ATTACK","PHYSICS","ENEMY_ALL"
         s=emit(active,active_roles,c,call_id,0,call_effects,[],0,call_text,templates["active_visual"])
         if family!=5: s[28:36]=["USER_ATTACK_END" if family==1 else "ENEMY_ACTION_END","4","SELF_OTHER_PLAY_ATTR",attribute,"2","","",""]
+        if family in DISPLAY_CALL_FAMILIES:
+            # Native cards mirror CALL roles behind RANDOM 0 for parent tooltip values.
+            require(len(variants)<5,"No slot for native CALL display branch")
+            emit(active,active_roles,a,active_id,len(variants),call_effects,[("RANDOM",0)],0,"",templates["active_visual"])
+    passive_variants=[]
     for strong in (False,True):
         target="FRIEND_ALL" if strong else "SELF"
         conditions=round_two if family in (2,5,8,11) else deck
@@ -268,16 +257,20 @@ def build_programs(family,index,attr,active_base,passive_base,templates,spec,tok
         elif family==11:
             effects=[gauge(15 if strong else 10)]
             if strong: effects += [r("ATK_BREAK_CUT","FRIEND_ALL",99,0,0,150,0,x) for x in ("ATK","INT")]
-        if family in (2,4,8,11):
-            effects += [r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",HOLY_KING_TAG,0,0,0),r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",0,5,0,0)]
-        require(len(effects)==PASSIVE_SLOTS[family][int(strong)],f"Passive slots {family}")
-        emit(passive,passive_roles,p,passive_id,int(strong),effects,conditions if strong else [],int(strong),passive_text,templates["passive_visual"])
+        passive_variants.append((effects,conditions if strong else []))
+    if family in (2,4,8,11):
+        for effects,conditions in passive_variants[:]:
+            discounts=[r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",HOLY_KING_TAG,0,0,0),r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",0,5,0,0)]
+            passive_variants.append((effects+discounts,conditions+[("OWNER_CARD_DECK_INDEX",1)]))
+    require(tuple(len(effects) for effects,_ in passive_variants)==PASSIVE_SLOTS[family],f"Passive slots {family}")
+    for branch,(effects,conditions) in enumerate(passive_variants):
+        emit(passive,passive_roles,p,passive_id,branch,effects,conditions,branch,passive_text,templates["passive_visual"])
     return active,active_roles,passive,passive_roles,call_id if call_effects else 0
 
 def build(source,output,spec_path):
     spec_raw=spec_path.read_bytes()
     require(sha(spec_raw)==SPEC_SHA256,"Final MD changed; review and update generator")
-    spec=spec_raw.decode("utf-8-sig");source,output=source.resolve(),output.resolve()
+    source,output=source.resolve(),output.resolve()
     require(not output.exists() and not output.is_relative_to(source) and not source.is_relative_to(output),"Output must be new and outside source")
     manifest_raw=(source/"resource-set.json").read_bytes();manifest=json.loads(manifest_raw)
     card_path=Path(manifest["entrypoints"]["cn-combat-card-master"]);battle_path=Path(manifest["entrypoints"]["cn-combat-master-root"])
@@ -305,7 +298,7 @@ def build(source,output,spec_path):
                 token_id=int(next(r for r in own if r[8]=="CARD_TOKEN")[22])
                 call=next(r for r in tables["skill_player.csv"] if r[0]==card[44])
                 templates["token_attack"]=next(r for r in tables["skill_role_player.csv"] if r[0]==call[49] and r[8]=="ATTACK_AA")
-            programs=build_programs(family,index,attr,active,passive,templates,spec,token_id)
+            programs=build_programs(family,index,attr,active,passive,templates,token_id)
             for name,rows in zip(TABLES[1:],programs[:4]): additions[name].extend(rows)
             updated=card.copy();updated[39],updated[46]=programs[0][0][0],programs[2][0][0]
             if programs[4]: updated[44]=str(programs[4])

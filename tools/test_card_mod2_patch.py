@@ -1,12 +1,31 @@
 import importlib
 import json
 import os
+import re
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
 patch = importlib.import_module("Build-CardMod2Patch")
 
+
+def native_thumbnail_value(row,slot,level):
+    fn=row[8]
+    p=lambda i:int(row[20+i] or 0)
+    if fn=="ATTACK_AA" and slot==1:return p(0)+p(1)*level//1000
+    if fn in ("ATK_UP_FIXED","PARAM_LIMIT_BREAK_FIXED") and slot==1:
+        return (p(3)+p(4)*level)*p(2)//1000
+    if fn in ("ATK_UP_BY_SELF_PARAM","DEF_UP_BY_SELF_PARAM","ATK_BREAK_BY_SELF_PARAM") and slot==2:
+        return p(5)*level
+    if fn in ("ATTR_DEF_DOWN","ATTR_DEF_UP") and slot==2:return p(3)+p(4)*level//1000
+    if fn=="ENCHANT" and slot==1:return p(1)*(p(2)+p(3)*level)//1000+p(4)*level
+    if fn=="REGENERATE_FIXED" and slot==1:return p(1)+p(2)*level//1000
+    if fn=="HEAL_FIXED" and slot==1:return p(0)+p(1)*level//1000
+    if fn=="ATTACK_BARRIER_APPOINT_ATTR" and slot==3:return p(1)+p(2)*level
+    if fn in ("COVERING","WEAKNESS") and slot==1:return (p(1)+p(2)*level)//10
+    if fn=="ATTR_CUT_ATTACK" and slot==1:return (p(2)+p(3)*level)//10
+    if fn=="BURST_GAUGE_QUICK_UP" and slot==1:return p(0)+p(1)*level
+    raise AssertionError(f"Unsupported native parameter {fn}/{slot}")
 
 class CardMod2SafetyTests(unittest.TestCase):
     def test_reviewed_scope_includes_all_sixty_cards(self):
@@ -24,7 +43,7 @@ class CardMod2SafetyTests(unittest.TestCase):
                 patch.replace_cards(raw, {2: ["2", "b", "new"]}, {2: ["2", "b", "old"]})
 
     def test_growth_all_levels_and_multipliers(self):
-        for target in (329803,157560,10180,6080,41775,1000000,240000,31007,62015,93023,930231,30843,20052,310077,10010,51419,50000,25000,27904,100000,102838,20854,620114,1240308):
+        for target in (329803,10180,6080,1000000,930231,50000,25000,27904,100000,102838,1240308):
             for multiplier in (1,2,3,5):
                 values=[patch.level_value(target,level,multiplier) for level in range(1,100)]
                 self.assertEqual(values[-1],target*multiplier)
@@ -33,17 +52,32 @@ class CardMod2SafetyTests(unittest.TestCase):
                 for level,value in enumerate(values,1):
                     self.assertEqual(value,(target-target//196*(99-level))*multiplier)
 
-    def test_complete_table_and_call_descriptions(self):
+    def test_reviewed_linear_growth(self):
+        for target, first, step in [(157560,1642,1591),
+                (41775,517,421),(396000,4000,4000),(31007,333,313),
+                (62015,667,626),(93023,1001,939),(30843,365,311),
+                (20052,256,202),(310077,3141,3132),(10010,112,101),
+                (20854,274,210),(1188000,12000,12000)]:
+            for level in range(1,100):
+                for multiplier in (1,2,3,5):
+                    self.assertEqual(patch.level_value(target,level,multiplier,linear=True),
+                                     (first+step*(level-1))*multiplier)
+
+    def test_native_description_templates(self):
         path=Path(__file__).resolve().parents[1]/"docs/CARD_MODDING_2.md"
         self.assertEqual(patch.sha(path.read_bytes()),patch.SPEC_SHA256)
-        spec=path.read_text(encoding="utf-8-sig")
-        for family, needles in [(1,("157560","787800")),(2,("41775","83550","125325")),(4,("31007","62015","93023")),(11,("620114","1240308","102838"))]:
-            active,_,_=patch.descriptions(spec,family,"火","风")
-            for needle in needles:self.assertIn(needle,active)
-        for family in (1,3,5,9,10):
-            _,_,call=patch.descriptions(spec,family,"火","风")
-            self.assertTrue(call)
-            self.assertNotIn("效果槽",call)
+        for family in range(12):
+            for element,guard in zip(patch.ELEMENTS,("风","火","冰","暗","光")):
+                active,passive,call=patch.descriptions(family,element,guard)
+                self.assertTrue(active)
+                self.assertTrue(passive)
+                if family==3:
+                    self.assertIn(f"己方全员/3回合/付与3枚对{guard}属性全护盾",active)
+                    self.assertNotIn("每枚使",active)
+                for text in (active,passive,call):
+                    for forbidden in ("按99级标示","效果槽","出卡时：","@ELEMENT@","@GUARD@"):
+                        self.assertNotIn(forbidden,text)
+                self.assertEqual(bool(call),family in (1,3,5,9,10))
 
     def test_native_limits_and_unknown_conditions(self):
         skill = [""] * 51
@@ -99,6 +133,151 @@ class GeneratedPatchTests(unittest.TestCase):
                                            {key: new[key] for key in changed}), before)
         self.assertEqual(len(self.report["deferred_card_ids"]), 0)
         self.assertNotEqual(old[10219001], new[10219001])
+
+    def test_native_text_parameters_and_lancelot_thumbnail(self):
+        base=self.root/"_local/control/server/cn602-battle-master"
+        skills=patch.read_rows((base/"skill_player.csv").read_bytes())
+        passives=patch.read_rows((base/"support_skill.csv").read_bytes())
+        roles=patch.read_rows((base/"skill_role_player.csv").read_bytes())
+        skill_sets={}
+        role_sets={}
+        for row in skills: skill_sets.setdefault(row[0],[]).append(row)
+        for row in roles: role_sets.setdefault(row[0],[]).append(row)
+        passive_text={r[0]:r[3] for r in reversed(passives)}
+        spec=(Path(__file__).resolve().parents[1]/"docs/CARD_MODDING_2.md").read_text(encoding="utf-8")
+        samples=spec.split("## 游戏内描述（火属性99级示例）",1)[1]
+        sample_blocks=re.findall(r"```text\n(.*?)\n```",samples,re.S)
+        self.assertEqual(len(sample_blocks),24)
+        # Reviewed offsets/increments, independent of the builder's growth helper.
+        curves={
+            1:{2:(51,1591),11:(51,1591)},
+            2:{1:(96,421),21:(96,421)},
+            3:{22:(0,100)},
+            4:{11:(0,4000),61:(0,8000),111:(0,12000),22:(20,313),72:(41,626),122:(62,939)},
+            5:{12:(0,82),112:(0,82)},
+            6:{12:(0,70)},
+            8:{1:(54,311),11:(54,202),22:(9,3132)},
+            9:{1:(11,101),11:(1419,500)},
+            10:{2:(0,206),22:(0,206)},
+            11:{1:(64,210),131:(0,12000)},
+        }
+        def render(branches,text,level):
+            def replace(match):
+                index=int(match[1]); branch,within=divmod(index,50); role,slot=divmod(within,10)
+                self.assertLess(branch,len(branches))
+                selected=role_sets[branches[branch][49]]
+                self.assertLess(role,len(selected))
+                value=native_thumbnail_value(selected[role],slot,level)
+                self.assertGreater(value,0)
+                return str(value)
+            return re.sub(r"\{(\d+)\}",replace,text).replace("<br>","\n")
+        for item in self.report["cards"]:
+            family=item["family"]
+            branches=skill_sets[str(item["skill_id"])]
+            self.assertLessEqual(len(branches),5)
+            text=branches[0][3]
+            for level in range(1,100):
+                rendered=render(branches,text,level)
+                self.assertNotRegex(rendered,r"\{\d+\}")
+                for index,(offset,step) in curves.get(family,{}).items():
+                    branch,within=divmod(index,50)
+                    role,slot=divmod(within,10)
+                    self.assertEqual(native_thumbnail_value(role_sets[branches[branch][49]][role],slot,level),offset+step*level)
+            element=patch.ELEMENTS[patch.ATTRIBUTES.index(item["attribute"])]
+            guard=patch.ELEMENTS[patch.ATTRIBUTES.index(patch.GUARDS[patch.ATTRIBUTES.index(item["attribute"])])]
+            expected=sample_blocks[family*2].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
+            self.assertEqual(render(branches,text,99),expected)
+            expected_passive=sample_blocks[family*2+1].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
+            self.assertEqual(passive_text[str(item["passive_id"])].replace("<br>","\n"),expected_passive)
+            if family==1:
+                self.assertEqual(branches[0][4:6],["2","1"])
+                for level,want in ((1,1642),(80,127331),(99,157560)):
+                    self.assertEqual(native_thumbnail_value(role_sets[branches[0][49]][0],int(branches[0][4]),level),want)
+                for branch in branches[:2]:
+                    resist,enchant=role_sets[branch[49]][:2]
+                    for level in range(1,100):
+                        self.assertEqual(native_thumbnail_value(enchant,1,level),native_thumbnail_value(resist,2,level))
+            if item["call_id"]:
+                call=skill_sets[str(item["call_id"])]
+                for level in (1,50,80,99): render(call,call[0][3],level)
+                if family in patch.DISPLAY_CALL_FAMILIES:
+                    display=branches[-1]
+                    self.assertEqual(display[36:38],["RANDOM","0"])
+                    self.assertEqual([r[8:31] for r in role_sets[display[49]]],
+                                     [r[8:31] for r in role_sets[call[0][49]]])
+
+    def test_all_thumbnail_sources_types_and_values(self):
+        base=self.root/"_local/control/server/cn602-battle-master"
+        skills={}
+        roles={}
+        for row in patch.read_rows((base/"skill_player.csv").read_bytes()):skills.setdefault(row[0],[]).append(row)
+        for row in patch.read_rows((base/"skill_role_player.csv").read_bytes()):roles.setdefault(row[0],[]).append(row)
+        # Explicit native display policy and reviewed deck values at 1, 80, 99.
+        expected=[
+            ("ATTACK","ATTACK_AA",11,2,(164967,297845,329803)),
+            ("PARAM_DOWN","ATTR_DEF_DOWN",2,1,(1642,127331,157560)),
+            ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",21,3,(517,33776,41775)),
+            ("PER_SUCCESS","COVERING",1,1,(90,90,90)),
+            ("PER_SUCCESS","ATTR_CUT_ATTACK",1,1,(10,10,10)),
+            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",1,1,(20,20,20)),
+            ("PER_SUCCESS","WEAKNESS",1,1,(120,120,120)),
+            ("ATTACK","ATTACK_AA",11,2,(164967,297845,329803)),
+            ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",1,1,(365,24934,30843)),
+            ("REGENERATE","REGENERATE_FIXED",1,1,(112,8091,10010)),
+            ("PARAM_UP","ATK_UP_BY_SELF_PARAM",2,1,(206,16480,20394)),
+            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",11,2,(20,20,20)),
+        ]
+        calls={
+            1:("ATTACK","ATTACK_AA",(5182,9211,10180)),
+            3:("PER_SUCCESS","BURST_GAUGE_QUICK_UP",(30,30,30)),
+            5:("ATTACK","ATTACK_AA",(50682,95164,105863)),
+            9:("PARAM_UP","ATK_UP_FIXED",(25010,45155,50000)),
+            10:("HEAL","HEAL_FIXED",(13988,25206,27904)),
+        }
+        for card in self.report["cards"]:
+            family=card["family"]
+            branches=skills[str(card["skill_id"])]
+            first=branches[0]
+            kind,function,index,role_no,values=expected[family]
+            self.assertEqual((first[7],int(first[4]),int(first[5])),(kind,index,role_no))
+            self.assertEqual(first[36:48],[""]*12,"Deck preview must start with the unconditional branch")
+            role_index,slot=divmod(index,10)
+            primary=roles[first[49]][role_index]
+            self.assertEqual(primary[8],function)
+            for level,want in zip((1,80,99),values):
+                self.assertEqual(native_thumbnail_value(primary,slot,level),want)
+            for branch in branches[:len(patch.EXPECTED_SLOTS[family])]:
+                selected=roles[branch[49]][int(branch[5])-1]
+                self.assertEqual(selected[8],function,"Battle preview selected a different effect")
+            if card["call_id"]:
+                call=skills[str(card["call_id"])][0]
+                kind,function,values=calls[family]
+                self.assertEqual((call[7],call[4],call[5]),(kind,"1","1"))
+                primary=roles[call[49]][0]
+                self.assertEqual(primary[8],function)
+                for level,want in zip((1,80,99),values):
+                    self.assertEqual(native_thumbnail_value(primary,1,level),want)
+
+    def test_leader_only_discounts_preserve_other_passive_effects(self):
+        base=self.root/"_local/control/server/cn602-battle-master"
+        skills=patch.read_rows((base/"support_skill.csv").read_bytes())
+        roles=patch.read_rows((base/"support_skill_role.csv").read_bytes())
+        for item in self.report["cards"]:
+            if item["family"] not in (2,4,8,11):continue
+            branches=[r for r in skills if r[0]==str(item["passive_id"])]
+            self.assertEqual(len(branches),4)
+            for strong in (0,1):
+                ordinary,leader=branches[strong],branches[strong+2]
+                self.assertEqual(ordinary[42:48],[""]*6)
+                gate=["OWNER_CARD_DECK_INDEX","1","","","",""]
+                self.assertEqual(leader[36:48],ordinary[36:42]+gate if strong else gate+[""]*6)
+                ordinary_roles=[r for r in roles if r[0]==ordinary[49]]
+                leader_roles=[r for r in roles if r[0]==leader[49]]
+                self.assertFalse(any(r[8]=="NEED_COST_DOWN" for r in ordinary_roles))
+                self.assertEqual([r[8:] for r in leader_roles[:-2]],[r[8:] for r in ordinary_roles])
+                self.assertEqual([r[8:10] for r in leader_roles[-2:]],[["NEED_COST_DOWN","SELF"]]*2)
+                self.assertEqual(leader_roles[-2][20:30],["99","1","ALL","NULL","NULL",patch.HOLY_KING_TAG,"0","0","0",""])
+                self.assertEqual(leader_roles[-1][20:30],["99","2","ALL","NULL","NULL","0","5","0","0",""])
 
     def test_original_attack_chain_coefficients_preserved(self):
         base = self.root / "_local/control/server/cn602-battle-master"

@@ -43,7 +43,7 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 						case 6:
 							want = 120
 						case 8:
-							want = finalR(30843, level) * (1 + (branch & 1) + ((branch >> 1) & 1))
+							want = finalR(50000, level) * (1 + (branch & 1) + ((branch >> 1) & 1))
 						case 9:
 							want = finalR(10010, level)
 							if branch%2 != 0 {
@@ -70,7 +70,7 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 					case 5:
 						want = 50119 + 563071*level/1000
 					case 9:
-						want = finalG(50000, level)
+						want = finalG(100000, level)
 					case 10:
 						want = finalG(27904, level)
 					}

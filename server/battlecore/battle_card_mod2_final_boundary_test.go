@@ -5,6 +5,30 @@ import (
 	"testing"
 )
 
+func TestCardMod2FinalPercivalUsesCurrentHPQuarter(t *testing.T) {
+	catalog := finalCatalog(t)
+	for element := 0; element < 5; element++ {
+		for _, level := range []int{1, 50, 99} {
+			for _, hp := range []int{1, 10001, 99999} {
+				t.Run(fmt.Sprintf("%d/%d/%d", element, level, hp), func(t *testing.T) {
+					e, a := finalEngine(catalog, 10, finalStarts[10]+element, level)
+					e.players[0].HP = hp
+					if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
+						t.Fatal(err)
+					}
+					bonus := 206*level + hp/4
+					for _, p := range e.players {
+						finalEqual(t, "current HP ATK", p.Attack, 10000+bonus)
+						finalEqual(t, "current HP INT", p.Magic, 10000+bonus)
+						finalEqual(t, "current HP DEF", p.Defense, 1000+bonus)
+						finalEqual(t, "current HP MDEF", p.MDefense, 1000+bonus)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestCardMod2FinalConjunctiveGates(t *testing.T) {
 	catalog := finalCatalog(t)
 	for _, family := range []int{2, 6, 8} {

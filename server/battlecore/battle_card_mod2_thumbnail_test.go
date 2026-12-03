@@ -26,14 +26,14 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 						want := 0
 						switch family {
 						case 0, 7:
-							want = finalG(329803, level)
+							want = finalR(450000, level)
 						case 1:
-							want = finalR(157560, level)
+							want = finalR(240000, level)
 							if branch == 1 {
 								want *= 5
 							}
 						case 2:
-							want = finalR(41775, level) * (branch + 1)
+							want = finalR(50000, level) * (branch + 1)
 						case 3:
 							want = 90
 						case 4:
@@ -45,12 +45,12 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 						case 8:
 							want = finalR(50000, level) * (1 + (branch & 1) + ((branch >> 1) & 1))
 						case 9:
-							want = finalR(10010, level)
+							want = finalR(10000, level)
 							if branch%2 != 0 {
 								want *= 2
 							}
 						case 10:
-							want = 206 * level
+							want = 200 * level
 						}
 						finalEqual(t, fmt.Sprintf("branch %d level %d thumbnail", branch, level), engine.cardDisplayPower(player, level, skill, roles), want)
 					}
@@ -64,15 +64,15 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 					want := 0
 					switch family {
 					case 1:
-						want = finalG(10180, level)
+						want = finalR(100000, level)
 					case 3:
 						want = 30
 					case 5:
-						want = 50119 + 563071*level/1000
+						want = finalR(350000, level)
 					case 9:
-						want = finalG(100000, level)
+						want = finalR(100000, level)
 					case 10:
-						want = finalG(27904, level)
+						want = finalR(30000, level)
 					}
 					finalEqual(t, fmt.Sprintf("CALL level %d thumbnail", level), engine.cardDisplayPower(player, level, call, roles), want)
 				}

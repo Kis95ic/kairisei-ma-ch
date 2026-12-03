@@ -16,7 +16,7 @@ func TestCardMod2FinalPercivalUsesCurrentHPQuarter(t *testing.T) {
 					if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 						t.Fatal(err)
 					}
-					bonus := 206*level + hp/4
+					bonus := 200*level + hp/4
 					for _, p := range e.players {
 						finalEqual(t, "current HP ATK", p.Attack, 10000+bonus)
 						finalEqual(t, "current HP INT", p.Magic, 10000+bonus)
@@ -80,6 +80,41 @@ func TestCardMod2FinalHeatIgnoresDisabledAndOtherStates(t *testing.T) {
 				want = 600
 			}
 			finalEqual(t, "heat state filter", e.enemies[0].Trance.Value, want)
+		}
+	}
+}
+
+func TestCardMod2FinalOwenCostBoundaries(t *testing.T) {
+	catalog := finalCatalog(t)
+	for element := 0; element < 5; element++ {
+		for _, sample := range []struct{ total, branch int }{{5, 0}, {6, 0}, {7, 1}, {10, 1}, {11, 2}, {15, 2}} {
+			e, a := finalEngine(catalog, 4, 10219026+element, 99)
+			finalEqual(t, "Owen original cost", a.skill.Cost, 5)
+			e.players[0].CardCostDown[1] = 4
+			finalEqual(t, "discounted cost", e.effectiveCardCost(&e.players[0], 1, a.skill.Cost), 1)
+			if sample.total > 5 {
+				e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Cost: sample.total - 5, Attribute: a.skill.Attribute}})
+			}
+			e.turnActions = append(e.turnActions, battleAction{memberType: 1, sphereSlot: 1, skill: CombatSkillDefinition{Cost: 99, Attribute: a.skill.Attribute}})
+			_, branch := e.selectCombatSkillBranchWithIndex(a, e.turnActions, map[string]int{a.skill.Attribute: 4})
+			finalEqual(t, "original-cost boundary", branch, sample.branch)
+		}
+	}
+}
+
+func TestCardMod2FinalAttackCallCoefficients(t *testing.T) {
+	catalog := finalCatalog(t)
+	for _, family := range []int{1, 5} {
+		for element := 0; element < 5; element++ {
+			for _, level := range []int{1, 50, 99} {
+				e, a := finalEngine(catalog, family, finalStarts[family]+element, level)
+				amount, coefficient, hits := 100000, 8, 7
+				if family == 5 {
+					amount, coefficient, hits = 350000, 25, 4
+				}
+				finalEqual(t, "CALL attack power", e.cardDisplayPower(&e.players[0], level, a.callSkill, a.callRoles), finalR(amount, level)+10000*coefficient)
+				finalEqual(t, "CALL attack hits", combatParameterInt(a.callRoles[0].Parameters[4]), hits)
+			}
 		}
 	}
 }

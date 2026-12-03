@@ -166,13 +166,39 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									}
 								}
 							case 11:
-								ga = 10
+								ga = 15
+								debuff := 1000
 								if strong {
-									ga = 15
-									for _, param := range []string{"ATK", "INT"} {
-										finalEqual(t, "ATK debuff cut", parameterDebuffValue(p.Effects, "ATK_BREAK_FIXED", param, 1000, 0, 0), 850)
-									}
+									debuff = 850
 								}
+								for _, param := range []string{"ATK", "INT"} {
+									finalEqual(t, "ATK debuff cut", parameterDebuffValue(p.Effects, "ATK_BREAK_FIXED", param, 1000, 0, 0), debuff)
+								}
+							}
+							if family == 2 || family == 4 || family == 8 {
+								fn, params := "ATK_UP_BOOST", []string{"ATK", "INT"}
+								if family == 4 {
+									fn, params = "DEF_UP_BOOST", []string{"DEF", "MDEF"}
+								}
+								if family == 8 {
+									fn = "ATK_BREAK_BOOST"
+								}
+								rate := 100
+								if strong {
+									rate = 150
+								}
+								if family == 2 && !own && !strong {
+									rate = 0
+								}
+								for _, param := range params {
+									finalEqual(t, "new passive boost", sphereSupportBoostedValue(p.Effects, fn, a.skill.Attribute, param, 1000), 1000+rate)
+									finalEqual(t, "new passive unrelated element", sphereSupportBoostedValue(p.Effects, fn, "NEUTRAL", param, 1000), 1000)
+								}
+							}
+							if family == 11 {
+								hp += 12000
+								finalEqual(t, "Pellias healing boost", supportHealValue(p.Effects, a.skill, 1000), 1150)
+								finalEqual(t, "Pellias other element heal", supportHealValue(p.Effects, CombatSkillDefinition{Attribute: "NEUTRAL", Cost: 5}, 1000), 1000)
 							}
 							finalEqual(t, "ATK", p.Attack, atk)
 							finalEqual(t, "INT", p.Magic, mag)
@@ -216,14 +242,6 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									if (family == 0 || family == 7) && cost >= 5 && strong && tag == 20020006 {
 										want -= 2
 									}
-									if (family == 2 || family == 4 || family == 8 || family == 11) && slot == 1 {
-										if tag == 20020014 {
-											want--
-										}
-										if cost >= 5 {
-											want -= 2
-										}
-									}
 									finalEqual(t, "cost gate", e.effectiveCardCost(owner, 10, cost), max(0, want))
 									e.players[1].Deck[9] = owner.Deck[9]
 									finalEqual(t, "cost owner only", e.effectiveCardCost(&e.players[1], 10, cost), cost)
@@ -259,7 +277,7 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						finalEqual(t, "token cost", skill.Cost, 3)
+						finalEqual(t, "token cost", skill.Cost, 7)
 						finalEqual(t, "token slots", len(roles), 5)
 						if skill.Kind != "ATTACK" || skill.DamageKind != "PHYSICS" || skill.Target != "ENEMY_ALL" {
 							t.Fatalf("token is not a physical attack: %+v", skill)
@@ -273,9 +291,9 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 							t.Fatal(err)
 						}
 						finalAttackCallDamage(t, e, rows, beforeHP, 4)
-						finalEqual(t, "token power", e.cardDisplayPower(player, level, skill, roles), 50119+563071*level/1000+150000)
+						finalEqual(t, "token power", e.cardDisplayPower(player, level, skill, roles), finalR(350000, level)+250000)
 						for _, p := range e.players {
-							finalEqual(t, "token defense", p.Defense, 1000+82*level+1500+82*level+1800)
+							finalEqual(t, "token defense", p.Defense, 1000+100*level+1500+100*level+1800)
 							finalEqual(t, "token no extra gauge", p.Burst, 20)
 							for _, kind := range []string{"PHYSICS", "MAGIC"} {
 								boosts := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
@@ -334,8 +352,8 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 					switch family {
 					case 1:
 						finalAttackCallDamage(t, e, rows, beforeHP, 7)
-						finalEqual(t, "blessing ATK", owner.Attack, 10000+finalG(6080, level)+2500)
-						finalEqual(t, "blessing INT", owner.Magic, 10000+finalG(6080, level)+2500)
+						finalEqual(t, "blessing ATK", owner.Attack, 10000+finalR(6000, level)+2500)
+						finalEqual(t, "blessing INT", owner.Magic, 10000+finalR(6000, level)+2500)
 						// Existing holds extend first; the new hold starts with four turns.
 						if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 							t.Fatal(err)
@@ -350,16 +368,16 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 						}
 					case 9:
 						for _, p := range e.players {
-							finalEqual(t, "blessing ATK", p.Attack, 10000+finalG(100000, level))
-							finalEqual(t, "blessing INT", p.Magic, 10000+finalG(100000, level))
-							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalG(100000, level))
-							finalEqual(t, "blessing magic limit", p.LimitMagic, 99999+finalG(100000, level))
+							finalEqual(t, "blessing ATK", p.Attack, 10000+finalR(100000, level))
+							finalEqual(t, "blessing INT", p.Magic, 10000+finalR(100000, level))
+							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalR(100000, level))
+							finalEqual(t, "blessing magic limit", p.LimitMagic, 99999+finalR(100000, level))
 						}
 					case 10:
 						for _, p := range e.players {
-							finalEqual(t, "blessing HP", p.MaxHP, 100000+finalG(102838, level))
-							finalEqual(t, "blessing healing", p.HP, 10000+finalG(27904, level)+finalG(102838, level))
-							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalG(100000, level))
+							finalEqual(t, "blessing HP", p.MaxHP, 100000+finalR(100000, level))
+							finalEqual(t, "blessing healing", p.HP, 10000+finalR(30000, level)+finalR(100000, level))
+							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalR(100000, level))
 							finalEqual(t, "blessing gauge", p.Burst, 25)
 						}
 					}
@@ -413,7 +431,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 }
 
 var finalSlots = [][]int{{4, 5, 4, 5}, {5, 5}, {4, 5, 5}, {5, 5}, {5, 5, 5}, {5, 4}, {4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5}, {3, 4, 5, 5}, {5}, {2, 4, 4, 5, 4}}
-var finalPassiveSlots = [][]int{{2, 3}, {4, 5}, {1, 2, 3, 4}, {3, 4}, {2, 3, 4, 5}, {2, 5}, {5, 5}, {4, 5}, {1, 2, 3, 4}, {4, 5}, {2, 4}, {1, 3, 3, 5}}
+var finalPassiveSlots = [][]int{{2, 3}, {4, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 
 func finalCatalog(t *testing.T) *CombatCatalog {
@@ -438,7 +456,6 @@ func finalEqual(t *testing.T, label string, got, want int) {
 		t.Fatalf("%s: got %d want %d", label, got, want)
 	}
 }
-func finalG(target, level int) int { return target - target/196*(99-level) }
 func finalR(target, level int) int { return target - target/99*(99-level) }
 func finalEngine(catalog *CombatCatalog, family, id, level int) (*BattleEngine, battleAction) {
 	e := newSphereContractEngine(catalog)
@@ -637,14 +654,14 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									extra = 100000
 								}
 								finalEqual(t, "extra attack source", modifiers.damageIncrease, extra)
-								finalEqual(t, "attack display", e.cardDisplayPower(&e.players[0], level, selected, roles), finalG(329803, level)+100000+extra)
+								finalEqual(t, "attack display", e.cardDisplayPower(&e.players[0], level, selected, roles), finalR(450000, level)+100000+extra)
 							case 1:
 								n := 1
 								if variant == 1 {
 									n = 5
 								}
-								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(157560, level)*n)
-								finalEqual(t, "enchant", effect(0, "ENCHANT", "").Value, finalR(157560, level)*n)
+								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(240000, level)*n)
+								finalEqual(t, "enchant", effect(0, "ENCHANT", "").Value, finalR(240000, level)*n)
 							case 2:
 								n := variant + 1
 								wantGauge := 0
@@ -655,7 +672,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									finalEqual(t, "Gawain team gauge", p.Burst, wantGauge)
 									bonus := 0
 									if i == 0 || variant == 2 {
-										bonus = finalR(41775, level) * n
+										bonus = finalR(50000, level) * n
 									}
 									finalEqual(t, "ATK", p.Attack, 10000+bonus)
 									finalEqual(t, "INT", p.Magic, 10000+bonus)
@@ -670,7 +687,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								for i, p := range e.players {
 									finalEqual(t, "DEF", p.Defense, 1000+100*level+100*rate)
 									shield := effect(i, "ATTACK_BARRIER_APPOINT_ATTR", "")
-									finalEqual(t, "shield threshold", shield.Value, finalG(1000000, level))
+									finalEqual(t, "shield threshold", shield.Value, finalR(1000000, level))
 									finalEqual(t, "shield hits", shield.Uses, 3)
 									finalEqual(t, "shield duration", shield.Remaining, 3)
 									if shield.Attribute != finalGuards[element] {
@@ -680,9 +697,9 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								finalEqual(t, "cover rate", effect(0, "COVERING", "").Rate, 900)
 							case 4:
 								n := variant + 1
-								res := []int{31007, 62015, 93023}[variant]
+								res := []int{40000, 80000, 120000}[variant]
 								for i := range e.players {
-									finalEqual(t, "enchant", effect(i, "ENCHANT", "").Value, finalR(396000, level)*n)
+									finalEqual(t, "enchant", effect(i, "ENCHANT", "").Value, finalR(400000, level)*n)
 									guard := effect(i, "ATTR_DEF_UP", "")
 									// Native resistance-up stores the fixed damage delta as negative.
 									finalEqual(t, "resistance up", guard.Value, -finalR(res, level))
@@ -692,16 +709,15 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								}
 							case 5:
 								for _, p := range e.players {
-									finalEqual(t, "DEF", p.Defense, 1000+82*level+1500)
+									finalEqual(t, "DEF", p.Defense, 1000+100*level+1500)
 								}
 								if variant == 0 {
-									for _, kind := range []string{"PHYSICS", "MAGIC"} {
-										boost := countedDamageSnapshot(e.players[0].Effects, a.skill.Attribute, kind)
-										if len(boost) != 1 || boost[0].Uses != 10 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
-											t.Fatal("selected counted boost", boost)
-										}
-										if len(countedDamageSnapshot(e.players[1].Effects, a.skill.Attribute, kind)) != 0 {
-											t.Fatal("boost leaked")
+									for i, p := range e.players {
+										for _, kind := range []string{"PHYSICS", "MAGIC"} {
+											boost := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
+											if len(boost) != 1 || boost[0].Uses != 10 || boost[0].Remaining != 1 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
+												t.Fatalf("team counted boost player %d %s: %+v", i, kind, boost)
+											}
 										}
 									}
 								} else {
@@ -718,13 +734,13 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								for i, enemy := range e.enemies[:2] {
 									delta := 0
 									if i == 0 || variant == 1 {
-										delta = 70*level + 100*rate
+										delta = 100*level + 100*rate
 									}
 									finalEqual(t, "enemy ATK", enemy.Attack, 100000-delta)
 									finalEqual(t, "enemy INT", enemy.Magic, 100000-delta)
 								}
 								if variant == 1 {
-									finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalG(930231, level))
+									finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(1200000, level))
 								}
 							case 8:
 								n := 1 + (variant & 1) + ((variant >> 1) & 1)
@@ -735,23 +751,23 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									finalEqual(t, "no physical ATK buff", p.Attack, 10000)
 									finalEqual(t, "Caradoc team gauge", p.Burst, 20)
 								}
-								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(310077, level)*n)
+								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(400000, level)*n)
 							case 9:
 								n := 1
 								if variant%2 != 0 {
 									n = 2
 								}
 								for i, p := range e.players {
-									finalEqual(t, "HP cap", p.MaxHP, 100000+(1419+500*level)*n)
-									finalEqual(t, "regen", effect(i, "REGENERATE_FIXED", "").Value, finalR(10010, level)*n)
+									finalEqual(t, "HP cap", p.MaxHP, 100000+finalR(50000, level)*n)
+									finalEqual(t, "regen", effect(i, "REGENERATE_FIXED", "").Value, finalR(10000, level)*n)
 									finalEqual(t, "crit", effect(i, "CRITICAL_UP", "").Rate, 1000*n)
 								}
 							case 10:
 								for _, p := range e.players {
-									finalEqual(t, "ATK", p.Attack, 10000+206*level+2500)
-									finalEqual(t, "INT", p.Magic, 10000+206*level+2500)
-									finalEqual(t, "DEF", p.Defense, 1000+206*level+2500)
-									finalEqual(t, "MDEF", p.MDefense, 1000+206*level+2500)
+									finalEqual(t, "ATK", p.Attack, 10000+200*level+2500)
+									finalEqual(t, "INT", p.Magic, 10000+200*level+2500)
+									finalEqual(t, "DEF", p.Defense, 1000+200*level+2500)
+									finalEqual(t, "MDEF", p.MDefense, 1000+200*level+2500)
 								}
 							case 11:
 								for _, p := range e.players {
@@ -765,24 +781,24 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									}
 									bonus := 0
 									if variant == 2 {
-										bonus = finalG(102838, level)
+										bonus = finalR(100000, level)
 									}
-									finalEqual(t, "heal", p.HP, 10000+finalR(20854, level)+bonus)
+									finalEqual(t, "heal", p.HP, 10000+finalR(20000, level)+bonus)
 									finalEqual(t, "HP cap", p.MaxHP, 100000+bonus)
 								}
 								if variant == 2 {
-									finalEqual(t, "enchant", effect(0, "ENCHANT", "").Value, finalR(1188000, level))
+									finalEqual(t, "enchant", effect(0, "ENCHANT", "").Value, finalR(1200000, level))
 								}
 								if variant == 3 {
-									finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalG(1240308, level))
+									finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(1200000, level))
 									for i, p := range e.players {
 										for _, param := range []string{"ATK", "INT"} {
 											buff := effect(i, "ATK_UP_FIXED", param)
-											finalEqual(t, "thief buff", buff.Value, finalG(250000, level))
+											finalEqual(t, "thief buff", buff.Value, finalR(250000, level))
 											finalEqual(t, "thief buff duration", buff.Remaining, 3)
 										}
-										finalEqual(t, "thief ATK", p.Attack, minInt(p.LimitAttack, 10000+finalG(250000, level)))
-										finalEqual(t, "thief INT", p.Magic, minInt(p.LimitMagic, 10000+finalG(250000, level)))
+										finalEqual(t, "thief ATK", p.Attack, minInt(p.LimitAttack, 10000+finalR(250000, level)))
+										finalEqual(t, "thief INT", p.Magic, minInt(p.LimitMagic, 10000+finalR(250000, level)))
 									}
 								}
 								if variant == 4 {

@@ -166,6 +166,9 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 				for mask := 0; mask < 4; mask++ {
 					t.Run(fmt.Sprintf("%d/L%d/gates%d", id, level, mask), func(t *testing.T) {
 						e, a := finalEngine(catalog, job*3, id, level)
+						for i := 0; i < e.enemyCount; i++ {
+							e.enemies[i].Trance.State = 1
+						}
 						if mask&1 != 0 {
 							e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute}})
 						}
@@ -176,7 +179,7 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 						selected, index := e.selectCombatSkillBranchWithIndex(a, e.turnActions, map[string]int{a.skill.Attribute: chain})
 						finalEqual(t, "AND branch", index, boolInt(strong))
 						roles := catalog.SkillRoles[selected.FunctionID]
-						finalEqual(t, "active slots", len(roles), 5-boolInt(job == 0 && !strong))
+						finalEqual(t, "active slots", len(roles), 5-boolInt((job == 0 || job == 2) && !strong))
 						rows, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: chain})
 						if err != nil {
 							t.Fatal(err)
@@ -184,16 +187,16 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 						if _, err = encodeOptionalBattleResults(rows); err != nil {
 							t.Fatal(err)
 						}
-						gauge := []int{20, 20, 20, 0}[job]
+						gauge := []int{50, 20, 50, 0}[job]
 						if strong {
 							gauge = []int{50, 30, 50, 0}[job]
 						}
 						for _, p := range e.players {
 							finalEqual(t, "one party gauge increase", p.Burst, gauge)
-							if job == 0 || job == 3 {
+							if job == 3 {
 								cap := 50000
 								if strong {
-									cap = []int{150000, 0, 0, 100000}[job]
+									cap = 100000
 								}
 								finalEqual(t, "ATK limit", p.LimitAttack, 99999+sanqianValue(cap, level))
 								finalEqual(t, "INT limit", p.LimitMagic, 99999+sanqianValue(cap, level))
@@ -224,18 +227,10 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 								finalEqual(t, "active duration", effect.Remaining, 3)
 							}
 						}
-						if job == 2 {
-							resist, rate := 300000, 150
-							if strong {
-								resist, rate = 1200000, 180
-							}
+						if job == 0 || job == 2 {
 							for _, enemy := range e.enemies[:2] {
-								finalEqual(t, "resist down", mod2Effect(t, enemy.Effects, "ATTR_DEF_DOWN", "").Value, sanqianValue(resist, level))
-								for _, param := range []string{"ATK", "INT"} {
-									effect := mod2Effect(t, enemy.Effects, "ATK_BREAK_BY_SELF_PARAM", param)
-									finalEqual(t, "debuff amount", effect.Value, 125*level+10000*rate/1000)
-									finalEqual(t, "debuff duration", effect.Remaining, 99)
-								}
+								finalEqual(t, "resist down", mod2Effect(t, enemy.Effects, "ATTR_DEF_DOWN", "").Value, sanqianValue(1200000, level))
+								finalEqual(t, "no attack debuffs", len(enemy.Effects), 1)
 							}
 						}
 						if job == 3 {
@@ -255,8 +250,10 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 						}
 						finalEqual(t, "damage hit count", hits, wantHits)
 						finalEqual(t, "untargeted enemy HP", e.enemies[1].HP, 1000000000)
-						if job == 0 {
+						if job == 0 || job == 2 {
 							for _, p := range e.players {
+								finalEqual(t, "ATK cap unchanged", p.LimitAttack, 99999)
+								finalEqual(t, "INT cap unchanged", p.LimitMagic, 99999)
 								for _, effect := range p.Effects {
 									if effect.Function == "ENCHANT" {
 										t.Fatal("mercenary granted enchant")
@@ -264,7 +261,7 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 								}
 							}
 							modifiers := collectAttackModifiers(roles, &e.players[0], level, chain, false)
-							finalEqual(t, "magic added once to each attack", modifiers.damageIncrease, 200000*boolInt(strong))
+							finalEqual(t, "opposite stat added once to each attack", modifiers.damageIncrease, 200000*boolInt(strong))
 							finalEqual(t, "attack display includes both stats", e.cardDisplayPower(&e.players[0], level, selected, roles), sanqianValue(450000, level)+200000+modifiers.damageIncrease)
 						}
 					})
@@ -281,7 +278,7 @@ func TestSanqianBlessingCleansesFourTurns(t *testing.T) {
 		if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 			t.Fatal(err)
 		}
-		e.turnActions = nil
+		e.turnActions = []battleAction{a, {memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: "NEUTRAL"}}}
 		for turn := 0; turn < 4; turn++ {
 			for i := range e.players {
 				p := &e.players[i]
@@ -384,12 +381,12 @@ func TestSanqianAttackUsesPreAttackEffects(t *testing.T) {
 			}
 			selected, _ := e.selectCombatSkillBranchWithIndex(a, e.turnActions, map[string]int{a.skill.Attribute: chain})
 			attackIndex := 3
-			if job == 0 && !strong {
+			if (job == 0 || job == 2) && !strong {
 				attackIndex = 2
 			}
 			attack := catalog.SkillRoles[selected.FunctionID][attackIndex]
 			if job == 0 {
-				e.players[0].BaseMagic, e.players[0].Magic = 150000, 99999
+				e.players[0].BaseMagic, e.players[0].Magic = 17000, 17000
 				e.players[0].Effects = append(e.players[0].Effects, battleEffect{Function: "ENCHANT", Value: 1234, Attribute: a.skill.Attribute, Remaining: 3, Kind: 1})
 			}
 			rows, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: chain})
@@ -398,25 +395,16 @@ func TestSanqianAttackUsesPreAttackEffects(t *testing.T) {
 			}
 			power := 350000 + 250000
 			if job == 0 {
-				magic := 149999
-				rate := 0
-				if strong {
-					magic, rate = 150000, 20
-				}
-				power = 450000 + 200000 + magic*rate
-				finalEqual(t, "cap applied before reading source INT", e.players[0].Magic, magic)
+				power = 450000 + 200000 + 17000*20*boolInt(strong)
+				finalEqual(t, "source INT unchanged", e.players[0].Magic, 17000)
 				finalEqual(t, "existing enchant retained", mod2Effect(t, e.players[0].Effects, "ENCHANT", "").Value, 1234)
 			}
 			if job == 2 {
 				power = 450000 + 200000 + 200000*boolInt(strong)
 			}
 			want := power*(100+attack.ChainRate*(chain-1))/100 - 1000
-			if job == 2 {
-				if strong {
-					want += 1200000
-				} else {
-					want += 300000
-				}
+			if job == 0 || job == 2 {
+				want += 1200000 + 1000 // Full defense piercing, then the pre-attack resistance reduction.
 			}
 			for _, row := range rows {
 				if row.Command != 60 || row.Args[2] >= 0 {
@@ -427,6 +415,9 @@ func TestSanqianAttackUsesPreAttackEffects(t *testing.T) {
 				}
 				if row.Args[8] == 1 {
 					enchant := 1234
+					if job == 0 {
+						enchant += 1200000
+					}
 					if job == 1 {
 						enchant = 400000
 						if strong {

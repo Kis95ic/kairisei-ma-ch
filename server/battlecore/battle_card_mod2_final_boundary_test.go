@@ -73,7 +73,8 @@ func TestCardMod2FinalHeatIgnoresDisabledAndOtherStates(t *testing.T) {
 		e, a := finalEngine(catalog, family, finalStarts[family], 99)
 		for state := 0; state <= 3; state++ {
 			e.enemies[0].Trance = battleEnemyTrance{State: state, Value: 800, NormalLimit: 1000, OverheatLimit: 1000, Reactive: &EnemyGaugeDefinition{}}
-			role := catalog.SkillRoles[a.skill.FunctionID][len(catalog.SkillRoles[a.skill.FunctionID])-1]
+			hot := catalog.Skills[a.skill.ID][2]
+			role := catalog.SkillRoles[hot.FunctionID][len(catalog.SkillRoles[hot.FunctionID])-1]
 			e.executePlayerTranceRole(a, role)
 			want := 800
 			if state == 2 {

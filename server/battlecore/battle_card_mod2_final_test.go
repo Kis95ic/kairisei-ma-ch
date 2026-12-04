@@ -230,7 +230,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 						}
 						if family == 0 || family == 5 || family == 6 || family == 9 || family == 7 || family == 2 || family == 4 || family == 8 || family == 11 {
 							for _, tag := range []int{0, 20020006, 20020014} {
-								for _, cost := range []int{1, 3, 4, 5, 7, 9} {
+								for _, cost := range []int{1, 3, 4, 5, 7, 8, 9, 10} {
 									fake := catalog.Cards[99070009]
 									fake.ProfileTags = [8]int{tag}
 									catalog.Cards[99070009] = fake
@@ -239,7 +239,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									if (family == 0 || family == 5 || family == 6 || family == 9) && cost >= 4 {
 										want--
 									}
-									if (family == 0 || family == 7) && cost >= 5 && strong && tag == 20020006 {
+									if (family == 0 || family == 7) && cost >= 9 && strong {
 										want -= 2
 									}
 									finalEqual(t, "cost gate", e.effectiveCardCost(owner, 10, cost), max(0, want))
@@ -430,7 +430,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 	}
 }
 
-var finalSlots = [][]int{{4, 5, 4, 5}, {5, 5}, {4, 5, 5}, {5, 5}, {5, 5, 5}, {5, 4}, {4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5}, {3, 4, 5, 5}, {5}, {2, 4, 4, 5, 4}}
+var finalSlots = [][]int{{4, 5, 4, 5}, {5, 5}, {4, 5, 5}, {5, 5, 5}, {5, 5, 5}, {5, 4}, {4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5}, {3, 4, 5, 5}, {5}, {2, 4, 4, 5, 4}}
 var finalPassiveSlots = [][]int{{2, 3}, {4, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 
@@ -540,25 +540,19 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							other := battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute, Kind: "DEFENSE"}}
 							switch family {
 							case 0, 7:
-								count := 5
-								if variant&2 != 0 {
-									count = 6
-								}
-								for n := 1; n < count; n++ {
-									x := other
-									x.memberType = 2
-									x.cardType = n + 1
-									if n == 1 {
-										x.memberType = 1
-										x.skill.Cost = 5
-										if variant&1 != 0 {
-											x.skill.Cost = 6
-										}
+								other.skill.Cost = 5 + (variant & 1)
+								e.turnActions = append(e.turnActions, other)
+								if variant&2 == 0 {
+									for i := 0; i < e.enemyCount; i++ {
+										e.enemies[i].Trance.State = 1
 									}
-									e.turnActions = append(e.turnActions, x)
 								}
 							case 1, 2, 3:
 								if variant > 0 {
+									e.turnActions = append(e.turnActions, other)
+								}
+								if family == 3 && variant == 2 {
+									other.cardType = 3
 									e.turnActions = append(e.turnActions, other)
 								}
 								if family == 2 && variant == 2 {
@@ -638,14 +632,18 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									}
 								}
 								count := 4
-								if variant&2 != 0 {
+								if variant&1 != 0 {
 									count = 7
 								}
-								if hits != [2]int{count, count} || heat != [2]int{1, 1} {
+								heatCount, remaining := 0, 800
+								if variant&2 != 0 {
+									heatCount, remaining = 1, 600
+								}
+								if hits != [2]int{count, count} || heat != [2]int{heatCount, heatCount} {
 									t.Fatalf("hits/heat %v/%v", hits, heat)
 								}
 								for _, enemy := range e.enemies[:2] {
-									finalEqual(t, "remaining heat", enemy.Trance.Value, 600)
+									finalEqual(t, "remaining heat", enemy.Trance.Value, remaining)
 								}
 								modifiers := collectAttackModifiers(roles, &e.players[0], level, chain, false)
 								finalEqual(t, "pierce", modifiers.piercingRate, 100)
@@ -680,10 +678,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									finalEqual(t, "INT limit", p.LimitMagic, 99999+bonus)
 								}
 							case 3:
-								rate := 15
-								if variant == 1 {
-									rate = 18
-								}
+								rate := 15 + 3*variant
 								for i, p := range e.players {
 									finalEqual(t, "DEF", p.Defense, 1000+100*level+100*rate)
 									shield := effect(i, "ATTACK_BARRIER_APPOINT_ATTR", "")
@@ -715,7 +710,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									for i, p := range e.players {
 										for _, kind := range []string{"PHYSICS", "MAGIC"} {
 											boost := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
-											if len(boost) != 1 || boost[0].Uses != 10 || boost[0].Remaining != 1 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
+											if len(boost) != 1 || boost[0].Uses != 10 || boost[0].Remaining != 3 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
 												t.Fatalf("team counted boost player %d %s: %+v", i, kind, boost)
 											}
 										}
@@ -774,7 +769,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									if variant == 1 {
 										for _, kind := range []string{"PHYSICS", "MAGIC"} {
 											boosts := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
-											if len(boosts) != 1 || boosts[0].Uses != 10 || boosts[0].Remaining != 1 || countedDamageHitRate(boosts, 9) != 200 || countedDamageHitRate(boosts, 10) != 0 {
+											if len(boosts) != 1 || boosts[0].Uses != 10 || boosts[0].Remaining != 3 || countedDamageHitRate(boosts, 9) != 200 || countedDamageHitRate(boosts, 10) != 0 {
 												t.Fatalf("mercenary boost %s: %+v", kind, boosts)
 											}
 										}

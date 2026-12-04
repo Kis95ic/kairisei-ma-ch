@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="cd6ae9c8df2549e8e48a073a6dd634077bf9433d48fe44b4aa8a3394f6c7462c"
+SPEC_SHA256="f9d00401bd32c50370301e25cf161716ffc4ec150e1247fef5190a0a78e32787"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -14,7 +14,7 @@ HOLY_KING_TAG="20020014"
 FAMILIES=(("莫德雷德",10219001),("兰斯洛特",10219021),("高文",11001205),("崔斯坦",10219006),("欧文",10219026),("加拉哈德",11001210),("加雷斯",10219011),("贝德维尔",10219031),("卡拉德克",11001215),("帕罗米德",10219016),("珀西瓦尔",10219036),("佩里亚丝",11001220))
 CARD_IDS={start+n for _,start in FAMILIES for n in range(5)}
 TABLES=("card.csv","skill_player.csv","skill_role_player.csv","support_skill.csv","support_skill_role.csv")
-EXPECTED_SLOTS=((4,5,4,5),(5,5),(4,5,5),(5,5),(5,5,5),(5,4),(4,5),(4,5,4,5),(5,5,5,5),(3,4,5,5),(5,),(2,4,4,5,4))
+EXPECTED_SLOTS=((4,5,4,5),(5,5),(4,5,5),(5,5,5),(5,5,5),(5,4),(4,5),(4,5,4,5),(5,5,5,5),(3,4,5,5),(5,),(2,4,4,5,4))
 PASSIVE_SLOTS=((2,3),(4,5),(3,4),(3,4),(4,5),(2,5),(5,5),(4,5),(3,4),(4,5),(2,4),(3,5))
 COSTS=(9,5,5,5,5,5,5,9,5,5,5,5)
 DISPLAY_CALL_FAMILIES=(1,5,9,10)
@@ -129,7 +129,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
     def boost(fn,target,rate,param=None):
         return r(fn,target,99,0,0,rate*10,0,attribute,*([param,0,0] if param else [0,0]))
     def counted(target,uses=10):
-        return [r("DAMAGE_BOOST_COUNT2",target,1,uses,200,0,attribute,x) for x in ("PHYSICS","MAGIC")]
+        return [r("DAMAGE_BOOST_COUNT2",target,3,uses,200,0,attribute,x) for x in ("PHYSICS","MAGIC")]
     def attack(amount,coefficient,hits,source="ATK",chain=0,critical=150):
         b,q=growth(amount)
         return r("ATTACK_AA","ENEMY_ALL",b,q*1000,coefficient*10,0,hits,source,critical,attribute,"PHYSICS" if source=="ATK" else "MAGIC",chain=chain)
@@ -144,10 +144,11 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
         source,opposite=("ATK","INT") if family==0 else ("INT","ATK")
         old=templates["own_attack"]
         for mask in range(4):
-            cond=([("SELF_PLAY_COST_TOTAL",15,0)] if mask&1 else [])+([("FRIEND_PLAY_ATTR_NUM",attribute,6)] if mask&2 else [])
+            cond=([("SELF_PLAY_COST_TOTAL",15,0)] if mask&1 else [])+([("ENEMY_TRANCE_GAUGE_STATE","TRANCE")] if mask&2 else [])
             effects=[r("ATK_OP_PIERCING","SELECT",100,0)]
             if mask&1: effects.append(r("ATK_OP_DAMAGE_INCREASE","SELF",0,0,10000,0,opposite,0))
-            effects += [attack(450000,1000,7 if mask&2 else 4,source,int(old[30] or 0),int(old[26])),gauge(50),r("TRANCE_GAUGE_VALUE_DOWN","ENEMY_ALL","TRANCE",20,0)]
+            effects += [resist("ATTR_DEF_DOWN",1200000),attack(450000,1000,7 if mask&1 else 4,source,100,int(old[26]))]
+            effects += [r("TRANCE_GAUGE_VALUE_DOWN","ENEMY_ALL","TRANCE",20,0) if mask&2 else gauge(50)]
             add(effects,cond)
     elif family==1:
         for n in (1,5): add([resist("ATTR_DEF_DOWN",240000,n),enchant(240000,n),gauge(20 if n==1 else 30),r("BLESS_TURN_UP","SELF",1,"NULL"),bless()],attr_two if n==5 else [])
@@ -158,10 +159,10 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             add(effects,cond)
     elif family==3:
         b,q=growth(1000000)
-        for rate in (15,18):
+        for count,rate in ((1,15),(2,18),(3,21)):
             effects=[r("COVERING","SELF",1,900,0,"NULL","ALL"),r("ATTACK_BARRIER_APPOINT_ATTR","FRIEND_ALL",3,b,q,3,"ALL",guard)]
             effects+=scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"INT",rate,100,2)+[bless()]
-            add(effects,[("SELF_OTHER_PLAY_SKILL_KIND","DEFENSE",1)] if rate==18 else [])
+            add(effects,[("SELF_PLAY_COST_NUM",0,0,count,0)] if count>1 else [])
     elif family==4:
         for n,rate,res in [(1,10,40000),(2,30,80000),(3,50,120000)]:
             add([r("ATTR_CUT_ATTACK","FRIEND_ALL",1,0,rate*10,0,guard,"ALL"),enchant(400000,n),resist("ATTR_DEF_UP",res),gauge(n*10),r("DEAL_BONUS","FRIEND_ALL",4)],[("SELF_PLAY_COST_TOTAL",7 if n==2 else 11,0)] if n>1 else [])
@@ -233,6 +234,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
         visual=templates["call_visual"] if family in (1,5) else templates["active_visual"]
         s=emit(active,active_roles,c,call_id,0,call_effects,[],0,call_text,visual)
         if family!=5: s[28:36]=["USER_ATTACK_END" if family==1 else "ENEMY_ACTION_END","4","SELF_OTHER_PLAY_ATTR",attribute,"2","","",""]
+        if family==3: s[30:36]=["SELF_PLAY_COST_NUM","0","0","2","0",""]
         if family in DISPLAY_CALL_FAMILIES:
             # Native cards mirror CALL roles behind RANDOM 0 for parent tooltip values.
             require(len(variants)<5,"No slot for native CALL display branch")
@@ -243,7 +245,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
         conditions=round_two if family in (2,5,8,11) else deck
         if family==0:
             effects=[damage("SELF",18),r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]
-            if strong: effects.append(r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",ROUND_TABLE_TAG,5,0,0))
+            if strong: effects.append(r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",0,9,0,0))
         elif family==1:
             effects=pair("PARAM_LIMIT_BREAK_FIXED",target,("ATK","INT"),80000)
             if strong: effects.append(damage("FRIEND_ALL",6))
@@ -266,7 +268,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             effects=[r("BEGINNING_DRAW","SELF"),boost("ATTR_DEF_DOWN_BOOST","SELF",50)]+[boost("ATK_BREAK_BOOST","SELF",12 if strong else 6,x) for x in ("ATK","INT")]+[r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]
         elif family==7:
             effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","INT",50000),fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",25000),damage("SELF",16),boost("ATK_UP_BOOST","SELF",20,"INT")]
-            if strong: effects.append(r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",ROUND_TABLE_TAG,5,0,0))
+            if strong: effects.append(r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",0,9,0,0))
         elif family==8:
             effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "MAGIC")]
             effects += [boost("ATK_BREAK_BOOST","FRIEND_ALL",15 if strong else 10,x) for x in ("ATK","INT")]

@@ -172,11 +172,20 @@ class SanqianGeneratedTests(unittest.TestCase):
         for i, cid in enumerate(sorted(patch.CARD_IDS)):
             card = self.cards[str(cid)][0]
             active = self.skills[card[39]]
-            self.assertEqual(len(active), 3 if i // 5 == 3 else 2)
+            job = i // 5
+            self.assertEqual(len(active), (5, 2, 5, 3)[job])
             self.assertEqual(active[1][36:39], ["SELF_OTHER_PLAY_ATTR", patch.mod2.ATTRIBUTES[i % 5], "1"])
             self.assertEqual(active[1][42:45], ["DECK_COMBO_COUNT", "4", "0"])
-            for branch_index,branch in enumerate(active):
-                self.assertEqual(len(self.roles[branch[49]]), 4 if i // 5 == 0 and branch_index == 0 else 5)
+            slots = [len(self.roles[branch[49]]) for branch in active]
+            self.assertEqual(slots, [4, 5, 4, 5, 4] if job in (0, 2) else [5] * len(active))
+            self.assertEqual(self.receipt["cards"][i]["active_slots"], slots)
+            if job in (0, 2):
+                self.assertEqual([int(branch[48]) for branch in active], list(range(5)))
+                self.assertEqual(active[2][36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
+                self.assertEqual(active[3][36:39], ["SELF_OTHER_PLAY_ATTR", patch.mod2.ATTRIBUTES[i % 5], "1"])
+                self.assertEqual(active[3][42:44], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
+                self.assertEqual(active[4][36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
+                self.assertEqual(active[4][42:45], ["DECK_COMBO_COUNT", "0", "3"])
             if i // 5 == 0:
                 self.assertNotIn("ENCHANT", {r[8] for s in active for r in self.roles[s[49]]})
             passive = self.passives[card[46]]
@@ -196,20 +205,31 @@ class SanqianGeneratedTests(unittest.TestCase):
             job=index//5
             if job==3:continue
             card=self.cards[str(cid)][0]
-            for strong,branch in enumerate(self.skills[card[39]]):
+            for branch_index,branch in enumerate(self.skills[card[39]]):
+                strong = branch_index in (1, 3)
                 roles=self.roles[branch[49]]
                 attack=next(r for r in roles if r[8]=="ATTACK_AA")
-                self.assertEqual(int(attack[22]),(20000,25000,40000 if strong else 20000)[job])
+                self.assertEqual(attack[30],"100" if job in (0,2) else "20")
+                self.assertEqual(int(attack[22]),25000 if job==1 else 20000)
                 self.assertEqual(native_thumbnail_value(attack,1,80),350000 if job==1 else 450000)
                 modifiers=[r for r in roles if r[8]=="ATK_OP_DAMAGE_INCREASE"]
-                self.assertEqual(len(modifiers),1 if job==0 and strong else 0)
-                if modifiers:self.assertEqual(modifiers[0][22],"20000")
+                self.assertEqual(len(modifiers),1 if job in (0,2) and strong else 0)
+                if modifiers:
+                    self.assertEqual(modifiers[0][22],"20000")
+                    self.assertEqual(modifiers[0][24],"INT" if job==0 else "ATK")
+                if job in (0,2):
+                    functions=[r[8] for r in roles]
+                    self.assertEqual(functions,["ATK_OP_PIERCING"] + (["ATK_OP_DAMAGE_INCREASE"] if strong else []) +
+                                     ["ATTR_DEF_DOWN","ATTACK_AA","TRANCE_GAUGE_VALUE_DOWN" if branch_index>=2 else "BURST_GAUGE_QUICK_UP"])
+                    self.assertEqual(roles[0][20:22],["100","0"])
+                    self.assertEqual(attack[24],"7" if strong else "4")
+                    self.assertEqual(roles[-1][20:23],["TRANCE","20","0"] if branch_index>=2 else ["50","0",""])
 
     def test_native_description_parameters(self):
         expected = [
-            {1: (50000,80),21: (450000,80),31: (20,0),51: (150000,80),91: (50,0)},
+            {12: (1200000,80),21: (450000,80),31: (50,0)},
             {12: (30000,80),21: (400000,80),31: (350000,80),41: (20,0),62: (120000,80),71: (1200000,80),91: (30,0)},
-            {2: (10000,80),22: (300000,80),31: (450000,80),41: (20,0),72: (1200000,80),91: (50,0)},
+            {12: (1200000,80),21: (450000,80),31: (50,0)},
             {1: (50000,80),21: (100000,80),51: (100000,80),71: (250000,80),101: (30,0)},
         ]
         for i, cid in enumerate(sorted(patch.CARD_IDS)):
@@ -231,8 +251,22 @@ class SanqianGeneratedTests(unittest.TestCase):
                 self.assertIn("最大HP提升12000", self.passives[card[46]][0][3])
             if i // 5 == 3:
                 call = self.skills[card[44]][0]
-                self.assertEqual(call[28:33], ["ENEMY_ACTION_END", "4", "TURN", "1", "0"])
+                self.assertEqual(call[28:36], ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""])
+                self.assertIn("【祝福对象/2枚以上/敌方行动后发动】", description)
                 self.assertEqual(branches[2][36:38], ["RANDOM", "0"])
+
+    def test_documented_fire_descriptions_match_native_level_eighty(self):
+        text=patch.SPEC_PATH.read_text(encoding="utf-8").split("## 游戏内描述（火属性80级示例）",1)[1]
+        blocks=re.findall(r"```text\n(.*?)\n```",text,re.S)
+        self.assertEqual(len(blocks),8)
+        for job,cid in enumerate((99873001,99873006,99873011,99873016)):
+            card=self.cards[str(cid)][0];branches=self.skills[card[39]]
+            def replace(match):
+                branch,within=divmod(int(match[1]),50);effect,slot=divmod(within,10)
+                return str(native_thumbnail_value(self.roles[branches[branch][49]][effect],slot,80))
+            active=re.sub(r"\{(\d+)\}",replace,branches[0][3]).replace("<br>","\n").replace("提升\n","提升")
+            self.assertEqual(active,blocks[job*2])
+            self.assertEqual(self.passives[card[46]][0][3].replace("<br>","\n"),blocks[job*2+1])
 
 
 if __name__ == "__main__":

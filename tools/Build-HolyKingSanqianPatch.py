@@ -32,26 +32,27 @@ def texts(job, element, guard):
     gate = f"【自身/{element}/2枚以上】\n且【4连携】"
     active = (
         f"敌单体/物理/{{21}}点{element}属性伤害\n物理攻击力2000%的4次攻击\n"
-        "己方全员/3回合/提升\n{1}点全伤害上限\n"
-        f"己方全员/圣剑解放增加{{31}}%\n{gate}\n攻击次数变更为7次\n"
-        "将魔法攻击力的2000%叠加至物理攻击的威力\n全伤害上限提升量变更为{51}点\n圣剑解放增加量变更为{91}%",
+        "无视100%物理防御\n威力随连携数提升(100%)\n"
+        f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
+        "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
+        f"{gate}\n攻击次数变更为7次\n将魔法攻击力的2000%叠加至物理攻击的威力",
         f"敌单体/物理/{{31}}点{element}属性伤害\n物理攻击力2500%的7次攻击\n"
         f"己方全员/3回合/付与1枚对{guard}属性全护盾\n己方全员/3回合/提升{{12}}点{guard}属性抗性\n"
         f"己方全员/3回合/付与{{21}}点{element}属性追加伤害\n己方全员/圣剑解放增加{{41}}%\n{gate}\n"
         f"护盾枚数变更为3枚\n{guard}属性抗性提升量变更为{{62}}点\n"
         f"{element}属性追加伤害的威力变更为{{71}}点\n圣剑解放增加量变更为{{91}}%",
-        f"敌单体/魔法/{{31}}点{element}属性伤害\n魔法攻击力2000%的4次攻击\n"
-        "敌全体/99回合/降低{2}点全伤害\n降低威力上升自身魔法攻击力的15%\n"
-        f"敌全体/3回合/降低{{22}}点{element}属性抗性\n己方全员/圣剑解放增加{{41}}%\n{gate}\n"
-        "攻击次数变更为7次\n魔法攻击力的比例变更为4000%\n全伤害降低威力的叠加比例变更为自身魔法攻击力的18%\n"
-        f"{element}属性抗性降低量变更为{{72}}点\n圣剑解放增加量变更为{{91}}%",
+        f"敌单体/魔法/{{21}}点{element}属性伤害\n魔法攻击力2000%的4次攻击\n"
+        "无视100%魔法防御\n威力随连携数提升(100%)\n"
+        f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
+        "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
+        f"{gate}\n攻击次数变更为7次\n将物理攻击力的2000%叠加至魔法攻击的威力",
         "己方全员/3回合/提升{21}点全伤害\n己方全员/3回合/提升\n{1}点全伤害上限\n"
         f"自身/付与祝福(设置4回合)\n{gate}\n全伤害提升量变更为{{71}}点\n全伤害上限提升量变更为{{51}}点",
     )[job]
     call = ("己方全员/圣剑解放增加{1}%\n己方全员/解除能量回合封印、卡牌封印\n"
             "己方全员/解除陷阱、燃烧、冻结、裂伤、感电、中毒") if job == 3 else ""
     if call:
-        active += "\n━━祝福━━\n【祝福对象/敌方行动后发动】\n" + call.replace("{1}", "{101}")
+        active += "\n━━祝福━━\n【祝福对象/2枚以上/敌方行动后发动】\n" + call.replace("{1}", "{101}")
     ex = (f"己方全员/提升12%{element}属性的物理＆魔法伤害",
           f"己方全员/{element}属性的物理＆魔法防御力提升效果强化15%",
           f"己方全员/{element}属性的物理＆魔法伤害降低效果强化15%",
@@ -104,7 +105,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
         b, q = mod2.growth(amount, max_level=MAX_LEVEL)
         return r("ATTACK_AA", "SELECT", b, q * 1000, rate * 10, 0, hits,
                  "INT" if job == 2 else "ATK", int(attack_visual[26]), attribute,
-                 "MAGIC" if job == 2 else "PHYSICS", chain=int(attack_visual[30] or 0))
+                 "MAGIC" if job == 2 else "PHYSICS", chain=100 if job in (0, 2) else 20)
 
     def emit(dest, roles, base, skill_id, role_id, branch, payload, conditions, text, animation, display):
         s = mod2.skill(base, skill_id, role_id, branch, text, conditions)
@@ -118,13 +119,22 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
         dest.append(s)
         return s
 
-    for strong in (False, True):
-        n = int(strong)
-        if job == 0:
-            payload = pair("PARAM_LIMIT_BREAK_FIXED", ("ATK", "INT"), 150000 if strong else 50000)
+    attr_two = ("SELF_OTHER_PLAY_ATTR", attribute, 1)
+    chain_four = ("DECK_COMBO_COUNT", 4, 0)
+    hot = ("ENEMY_TRANCE_GAUGE_STATE", "TRANCE")
+    variants = [(False, False, []), (True, False, [attr_two, chain_four])]
+    if job in (0, 2):
+        # The final branch masks the A+H branch below four chains, expressing A+B+H
+        # using only the client's two native conditions per branch.
+        variants += [(False, True, [hot]), (True, True, [attr_two, hot]),
+                     (False, True, [hot, ("DECK_COMBO_COUNT", 0, 3)])]
+    for n, (strong, heated, conditions) in enumerate(variants):
+        if job in (0, 2):
+            payload = [r("ATK_OP_PIERCING", "SELECT", 100, 0)]
             if strong:
-                payload.append(r("ATK_OP_DAMAGE_INCREASE", "SELF", 0, 0, 20000, 0, "INT", 0))
-            payload += [attack(450000, 2000, 7 if strong else 4), gauge(50 if strong else 20)]
+                payload.append(r("ATK_OP_DAMAGE_INCREASE", "SELF", 0, 0, 20000, 0, "INT" if job == 0 else "ATK", 0))
+            payload += [resistance("ATTR_DEF_DOWN", 1200000), attack(450000, 2000, 7 if strong else 4),
+                        r("TRANCE_GAUGE_VALUE_DOWN", "ENEMY_ALL", "TRANCE", 20, 0) if heated else gauge(50)]
         elif job == 1:
             b, q = mod2.growth(1000000, max_level=MAX_LEVEL)
             eb, eq = mod2.growth(1200000 if strong else 400000, max_level=MAX_LEVEL)
@@ -132,19 +142,14 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
                        resistance("ATTR_DEF_UP", 120000 if strong else 30000),
                        r("ENCHANT", "FRIEND_ALL", 3, eb, 1000, 0, eq, attribute),
                        attack(350000, 2500, 7), gauge(30 if strong else 20)]
-        elif job == 2:
-            payload = [r("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", 99, param, "INT", 180 if strong else 150, 0, 125, 0)
-                       for param in ("ATK", "INT")]
-            payload += [resistance("ATTR_DEF_DOWN", 1200000 if strong else 300000),
-                        attack(450000, 4000 if strong else 2000, 7 if strong else 4), gauge(50 if strong else 20)]
         else:
             payload = pair("PARAM_LIMIT_BREAK_FIXED", ("ATK", "INT"), 100000 if strong else 50000)
             payload += pair("ATK_UP_FIXED", ("ATK", "INT"), 250000 if strong else 100000)
             payload += [r("BLESS", "SELF", 4, 0, 1)]
-        require(len(payload) == (4 if job == 0 and not strong else 5), "Unexpected active slot count")
-        conditions = [("SELF_OTHER_PLAY_ATTR", attribute, 1), ("DECK_COMBO_COUNT", 4, 0)] if strong else []
+        require(len(payload) == (4 + int(strong) if job in (0, 2) else 5), "Unexpected active slot count")
+        display = next((i * 10 + 1 for i, effect in enumerate(payload) if effect[8] == "ATTACK_AA"), 1)
         emit(rows, effects, a, active_id, active_id + n, n, payload, conditions,
-             active_text if not strong else "", visual, 1 if job == 3 else 21 if job == 0 and not strong else 31)
+             active_text if n == 0 else "", visual, display)
 
     if job == 3:
         payload = [gauge(30)] + [r("DEBUFF_RELEASE_ONE", "FRIEND_ALL", 100, 0, *pair)
@@ -154,7 +159,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
         call_base[1] = call_base[2] = "三千灵变祝福"
         call_base[7], call_base[14], call_base[19] = "PER_SUCCESS", "0", "SELF"
         call = emit(rows, effects, call_base, call_id, call_id, 0, payload, [], call_text, visual, 1)
-        call[28:36] = ["ENEMY_ACTION_END", "4", "TURN", "1", "0", "", "", ""]
+        call[28:36] = ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""]
         # The native tooltip queries CALL numbers through a never-executed extend.
         emit(rows, effects, a, active_id, active_id + 2, 0, payload, [("RANDOM", 0)], "", visual, 1)
 
@@ -263,7 +268,10 @@ def build(source, output):
                                  "source_card_id": start + element, "skill_id": 98073000 + index * 100,
                                  "normal_skill_id": normal_id, "normal_source_skill_id": int(ref[38]),
                                  "passive_id": 98073050 + index * 100, "call_id": program[4],
-                                 "ex_skill_id": int(ref[43]), "active_slots": [5, 5], "passive_slots": [2, 5]})
+                                 "ex_skill_id": int(ref[43]),
+                                 "active_slots": [sum(effect[0] == branch[49] for effect in program[1])
+                                                  for branch in program[0] if branch[0] == program[0][0][0]],
+                                 "passive_slots": [2, 5]})
     new_ids = {r[0] for name in mod2.TABLES[1:] for r in additions[name]}
     old_ids = {r[0] for name in mod2.TABLES[1:] for r in tables[name] if r}
     require(not new_ids & old_ids, "New skill or role ID collision")

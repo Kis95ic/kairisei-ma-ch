@@ -188,12 +188,14 @@ class GeneratedPatchTests(unittest.TestCase):
         self.assertEqual(len(sample_blocks),24)
         # Reviewed offsets/increments, independent of the builder's growth helper.
         curves={
+            0:{21:(45,4545),12:(21,12121)},
             1:{2:(24,2424),11:(24,2424)},
             2:{1:(5,505),21:(5,505)},
             3:{22:(0,100)},
             4:{11:(40,4040),61:(80,8080),111:(120,12120),22:(4,404),72:(8,808),122:(12,1212)},
             5:{12:(0,100),112:(0,100)},
             6:{12:(0,100)},
+            7:{21:(45,4545),12:(21,12121)},
             8:{1:(5,505),11:(5,505),22:(40,4040)},
             9:{1:(1,101),11:(5,505)},
             10:{2:(0,200),22:(0,200)},
@@ -252,14 +254,14 @@ class GeneratedPatchTests(unittest.TestCase):
         for row in patch.read_rows((base/"skill_role_player.csv").read_bytes()):roles.setdefault(row[0],[]).append(row)
         # Explicit native display policy and reviewed deck values at 1, 80, 99.
         expected=[
-            ("ATTACK","ATTACK_AA",11,2,(4590,363645,450000)),
+            ("ATTACK","ATTACK_AA",21,3,(4590,363645,450000)),
             ("PARAM_DOWN","ATTR_DEF_DOWN",2,1,(2448,193944,240000)),
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",21,3,(510,40405,50000)),
             ("PER_SUCCESS","COVERING",1,1,(90,90,90)),
             ("PER_SUCCESS","ATTR_CUT_ATTACK",1,1,(10,10,10)),
             ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",1,1,(20,20,20)),
             ("PER_SUCCESS","WEAKNESS",1,1,(120,120,120)),
-            ("ATTACK","ATTACK_AA",11,2,(4590,363645,450000)),
+            ("ATTACK","ATTACK_AA",21,3,(4590,363645,450000)),
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",1,1,(510,40405,50000)),
             ("REGENERATE","REGENERATE_FIXED",1,1,(102,8081,10000)),
             ("PARAM_UP","ATK_UP_BY_SELF_PARAM",2,1,(200,16000,19800)),
@@ -374,7 +376,7 @@ class GeneratedPatchTests(unittest.TestCase):
                 self.assertIn("slash",call_roles[0][1])
                 self.assertEqual(call_roles[0][25:29],["ATK","150",item["attribute"],"PHYSICS"])
 
-    def test_cost_four_passives_and_six_card_attacks(self):
+    def test_cost_four_and_nine_passives_and_heat_cost_attack_branches(self):
         base=self.root/"_local/control/server/cn602-battle-master"
         skills=patch.read_rows((base/"skill_player.csv").read_bytes())
         passives=patch.read_rows((base/"support_skill.csv").read_bytes())
@@ -396,14 +398,21 @@ class GeneratedPatchTests(unittest.TestCase):
                     if family in (6,9):
                         self.assertEqual(sum(r[8]=="BEGINNING_DRAW" for r in selected),1)
             if family in (0,7):
+                strong=next(s for s in passives if s[0]==str(item["passive_id"]) and s[48]=="1")
+                extra=next(r for r in roles if r[0]==strong[49] and r[8]=="NEED_COST_DOWN" and r[21]=="2")
+                self.assertEqual(extra[9],"SELF")
+                self.assertEqual(extra[20:29],["99","2","ALL","NULL","NULL","0","9","0","0"])
                 branches=[s for s in skills if s[0]==str(item["skill_id"])]
                 self.assertEqual(len(branches),4)
-                for branch in branches:
+                for mask,branch in enumerate(branches):
+                    conditions=[branch[o] for o in (36,42) if branch[o]]
+                    self.assertEqual(conditions,(["SELF_PLAY_COST_TOTAL"] if mask&1 else [])+
+                                     (["ENEMY_TRANCE_GAUGE_STATE"] if mask&2 else []))
                     for offset in (36,42):
-                        if branch[offset]=="FRIEND_PLAY_ATTR_NUM":
-                            self.assertEqual(branch[offset+1:offset+3],[item["attribute"],"6"])
+                        if branch[offset]=="SELF_PLAY_COST_TOTAL":self.assertEqual(branch[offset+1:offset+3],["15","0"])
+                        if branch[offset]=="ENEMY_TRANCE_GAUGE_STATE":self.assertEqual(branch[offset+1],"TRANCE")
 
-    def test_original_attack_chain_coefficients_preserved(self):
+    def test_attack_chain_is_one_hundred_and_original_critical_is_preserved(self):
         base = self.root / "_local/control/server/cn602-battle-master"
         old_skills = patch.read_rows((self.root / "backup/_local/control/server/cn602-battle-master/skill_player.csv").read_bytes())
         roles = patch.read_rows((base / "skill_role_player.csv").read_bytes())
@@ -416,8 +425,32 @@ class GeneratedPatchTests(unittest.TestCase):
             old_attack = next(r for r in roles if r[0] == old_role_id and r[8] == "ATTACK_AA")
             for variant in range(4):
                 attack = next(r for r in roles if r[0] == str(item["skill_id"] + variant) and r[8] == "ATTACK_AA")
-                self.assertEqual(attack[30], old_attack[30])
+                self.assertEqual(attack[30], "100")
                 self.assertEqual(attack[26], old_attack[26])
+
+    def test_tristan_any_card_tiers_and_three_turn_counted_boosts(self):
+        base=self.root/"_local/control/server/cn602-battle-master"
+        skills={};roles={}
+        for row in patch.read_rows((base/"skill_player.csv").read_bytes()):skills.setdefault(row[0],[]).append(row)
+        for row in patch.read_rows((base/"skill_role_player.csv").read_bytes()):roles.setdefault(row[0],[]).append(row)
+        for item in self.report["cards"]:
+            family=item["family"];branches=skills[str(item["skill_id"])]
+            if family==3:
+                self.assertEqual(len(branches),3)
+                for i,branch in enumerate(branches):
+                    buffs=[r for r in roles[branch[49]] if r[8]=="DEF_UP_BY_SELF_PARAM"]
+                    self.assertEqual([r[23] for r in buffs],[str(150+30*i)]*2)
+                    if i:self.assertEqual(branch[36:41],["SELF_PLAY_COST_NUM","0","0",str(i+1),"0"])
+                self.assertEqual(skills[str(item["call_id"])][0][28:36],
+                                 ["ENEMY_ACTION_END","4","SELF_PLAY_COST_NUM","0","0","2","0",""])
+            if family in (5,11):
+                programs=[branches[0 if family==5 else 1]]
+                if family==5:programs+=skills[str(item["call_id"])]
+                for program in programs:
+                    boosts=[r for r in roles[program[49]] if r[8]=="DAMAGE_BOOST_COUNT2"]
+                    self.assertEqual(len(boosts),2)
+                    self.assertEqual({r[25] for r in boosts},{"PHYSICS","MAGIC"})
+                    for boost in boosts:self.assertEqual(boost[20:25],["3","10","200","0",item["attribute"]])
 
 
 if __name__ == "__main__":

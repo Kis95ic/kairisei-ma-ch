@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="0f3c5b9e5c54e682a4f9eb164b73d3dedf3ffe986d10ebd37e140884544b36d7"
+SPEC_SHA256="f75a713af8a26b1e7df0982783d588949b3fe109110f2b9da080dfae586aefc4"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -14,7 +14,7 @@ HOLY_KING_TAG="20020014"
 FAMILIES=(("莫德雷德",10219001),("兰斯洛特",10219021),("高文",11001205),("崔斯坦",10219006),("欧文",10219026),("加拉哈德",11001210),("加雷斯",10219011),("贝德维尔",10219031),("卡拉德克",11001215),("帕罗米德",10219016),("珀西瓦尔",10219036),("佩里亚丝",11001220))
 CARD_IDS={start+n for _,start in FAMILIES for n in range(5)}
 TABLES=("card.csv","skill_player.csv","skill_role_player.csv","support_skill.csv","support_skill_role.csv")
-EXPECTED_SLOTS=((4,5,4,5),(4,5,4,5),(5,5,5,5,5),(5,5,5),(5,5,5,5),(5,5),(5,5,5,5,5),(4,5,4,5),(5,5,5,5,5),(5,5,5,5),(5,),(2,5,5,5,5))
+EXPECTED_SLOTS=((4,5,4,5),(4,5,4,5),(5,5,5,5,5),(5,5,5),(5,5,5,5),(5,5),(5,5,5,5,5),(4,5,4,5),(5,5,5,5,5),(5,5),(5,),(2,5,5,5,5))
 PASSIVE_SLOTS=((2,3),(2,5),(3,4),(3,4),(4,5),(2,5),(5,5),(4,5),(3,4),(4,5),(2,4),(3,5))
 COSTS=(9,5,5,5,5,5,5,9,5,5,5,5)
 DISPLAY_CALL_FAMILIES=(1,5,9,10)
@@ -206,11 +206,10 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             add(effects,cond)
     elif family==9:
         # Deck thumbnails read the first branch: keep the unconditional base first.
-        for heated in (False,True):
-            for early in (False,True):
-                n=2 if early else 1;b,q=growth(100000,n)
-                effects=[r("REGENERATE_FIXED","FRIEND_ALL",99,b,q*1000,0,0,"MND"),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",100000,99,True),r("CRITICAL_UP","FRIEND_ALL",99,1000*n,0),gauge_or_heat(heated),bless()]
-                add(effects,([("TURN",0,2)] if early else [])+([HEAT_CONDITION] if heated else []))
+        for early in (False,True):
+            b,q=growth(100000,2 if early else 1)
+            effects=[r("REGENERATE_FIXED","FRIEND_ALL",99,b,q*1000,0,0,"MND"),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",100000,99,True),r("CRITICAL_UP","FRIEND_ALL",99,1000,0),gauge(30),bless()]
+            add(effects,[("TURN",0,2)] if early else [])
     elif family==10:
         add(scaled("ATK_UP_BY_SELF_PARAM","FRIEND_ALL",("ATK","INT"),"HP",25,200,4)+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"HP",25,200,4)+[bless()])
     elif family==11:
@@ -243,7 +242,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
     if family==1:
         call_effects=[attack(100000,800,7)]+scaled("ATK_UP_BY_SELF_PARAM","SELF",("ATK","INT"),"HP",25,60,3)
         call_effects += [apply_dot(3,1600),r("DOT_VALUE_UP","ENEMY_ALL",1,200,0,0,0,dot)]
-    elif family==3: call_effects=[gauge(30),r("DEAL_BONUS","FRIEND_ALL",4)]+counted("FRIEND_ALL")
+    elif family==3: call_effects=[gauge(30),r("DEAL_BONUS","FRIEND_ALL",4)]+counted("FRIEND_ALL")+[heat_reduction(templates)]
     elif family==5:
         old=templates["token_attack"]
         call_effects=[attack(350000,2500,4,chain=int(old[30] or 0),critical=int(old[26]))]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",18,100,3)+counted("FRIEND_ALL")
@@ -261,9 +260,9 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
         s=emit(active,active_roles,c,call_id,0,call_effects,[],0,call_text,visual)
         if family!=5: s[28:36]=["USER_ATTACK_END" if family==1 else "ENEMY_ACTION_END","4","SELF_OTHER_PLAY_ATTR",attribute,"2","","",""]
         if family==3: s[30:36]=["SELF_PLAY_COST_NUM","0","0","2","0",""]
-        if family in (3,9,10):
+        if family in (9,10):
             hot_effects=call_effects.copy()
-            hot_effects[0 if family==3 else -1]=heat_reduction(templates)
+            hot_effects[-1]=heat_reduction(templates)
             emit(active,active_roles,c,call_id,1,hot_effects,[HEAT_CONDITION],1,"",visual)
         if family in DISPLAY_CALL_FAMILIES:
             # Native cards mirror CALL roles behind RANDOM 0 for parent tooltip values.

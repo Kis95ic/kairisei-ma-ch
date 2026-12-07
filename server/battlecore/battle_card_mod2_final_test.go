@@ -271,6 +271,14 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 					if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 						t.Fatal(err)
 					}
+					if family == 9 {
+						for _, p := range e.players {
+							finalEqual(t, "active gauge with no hot enemies", p.Burst, 30)
+						}
+						for _, enemy := range e.enemies[:e.enemyCount] {
+							finalEqual(t, "active heat unchanged", enemy.Trance.Value, 800)
+						}
+					}
 					if family == 5 {
 						player := &e.players[1]
 						token := player.handSlotCard(23)
@@ -411,8 +419,12 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 						t.Fatal("repeat blessing failed")
 					}
 					if family != 1 {
+						wantGauge := 0
+						if family == 3 {
+							wantGauge = 30
+						}
 						for _, p := range e.players {
-							finalEqual(t, "hot blessing skips gauge", p.Burst, 0)
+							finalEqual(t, "gauge with hot enemy", p.Burst, wantGauge)
 						}
 						for _, enemy := range e.enemies[:e.enemyCount] {
 							finalEqual(t, "hot blessing reduces heat", enemy.Trance.Value, 600)
@@ -462,7 +474,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 	}
 }
 
-var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5, 5}, {5}, {2, 5, 5, 5, 5}}
+var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5}, {2, 5, 5, 5, 5}}
 var finalPassiveSlots = [][]int{{2, 3}, {2, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 var finalDots = []string{"BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON"}
@@ -571,7 +583,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							e, a := finalEngine(catalog, family, id, level)
 							chain := 1
 							other := battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute, Kind: "DEFENSE"}}
-							hot := family != 3 && family != 5 && family != 10 && variant >= 2 || family == 11
+							hot := variant >= 2 && family != 3 || family == 9 || family == 11
 							if !hot {
 								for i := range e.enemies[:e.enemyCount] {
 									e.enemies[i].Trance.State = 1
@@ -629,13 +641,13 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								t.Fatal(err)
 							}
 							gauge := []int{50, 30, 30, 0, 30, 20, 30, 50, 30, 30, 0, 30}[family]
-							if hot && family != 11 {
+							if hot && family != 9 && family != 11 {
 								gauge = 0
 							}
 							for _, p := range e.players {
 								finalEqual(t, "team gauge", p.Burst, gauge)
 							}
-							heatReduced := hot && (family != 11 || variant == 1 || variant == 2 || variant == 4)
+							heatReduced := hot && family != 9 && (family != 11 || variant == 1 || variant == 2 || variant == 4)
 							for _, enemy := range e.enemies[:e.enemyCount] {
 								finalEqual(t, "enemy heat", enemy.Trance.Value, 800-200*boolInt(heatReduced))
 							}
@@ -770,8 +782,12 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								}
 								for i, p := range e.players {
 									finalEqual(t, "HP cap", p.MaxHP, 100000+finalR(100000, level))
-									finalEqual(t, "regen", effect(i, "REGENERATE_FIXED", "").Value, finalR(100000, level)*n)
-									finalEqual(t, "crit", effect(i, "CRITICAL_UP", "").Rate, 1000*n)
+									regen := effect(i, "REGENERATE_FIXED", "")
+									crit := effect(i, "CRITICAL_UP", "")
+									finalEqual(t, "regen", regen.Value, finalR(100000, level)*n)
+									finalEqual(t, "crit", crit.Rate, 1000)
+									finalEqual(t, "regen duration", regen.Remaining, 99)
+									finalEqual(t, "crit duration", crit.Remaining, 99)
 								}
 							case 10:
 								for _, p := range e.players {

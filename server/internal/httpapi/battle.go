@@ -1108,6 +1108,9 @@ func teamBattleReplayForBoss(
 ) (gamestate.TeamBattleReplay, bool) {
 	for _, replay := range replays {
 		if replay.BossID == bossID {
+			if replay.HoldMax == 6 {
+				replay.HoldMax = 10
+			}
 			return replay, true
 		}
 	}

@@ -62,10 +62,9 @@ func TestSanqianPassiveHPAndLeaderCost(t *testing.T) {
 							} else {
 								finalEqual(t, "no unrequested HP", p.MaxHP, 100000)
 							}
-							wantRate := 120 + 30*boolInt(job == 1 || job == 2)
 							for _, kind := range []string{"PHYSICS", "MAGIC"} {
 								_, rate := damageBoostTerms(p.Effects, a.skill.Attribute, kind, 9)
-								finalEqual(t, "team elemental damage", rate, wantRate)
+								finalEqual(t, "team elemental damage", rate, 150)
 								_, unrelated := damageBoostTerms(p.Effects, "NEUTRAL", kind, 9)
 								finalEqual(t, "unrelated attribute", unrelated, 0)
 							}

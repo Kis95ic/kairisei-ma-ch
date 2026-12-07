@@ -71,15 +71,16 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									ratePhys, rateMagic = 60, 60
 								}
 							case 3:
+								rate := 1000
 								if own {
-									rate := 1090
+									rate = 1090
 									if strong {
-										rate = 1180
-									}
-									for _, param := range []string{"DEF", "MDEF"} {
-										finalEqual(t, "DEF boost", sphereSupportBoostedValue(p.Effects, "DEF_UP_BOOST", a.skill.Attribute, param, 1000), rate)
+										rate = 1200
 									}
 									mod2Effect(t, p.Effects, "BEGINNING_DRAW", "")
+								}
+								for _, param := range []string{"DEF", "MDEF"} {
+									finalEqual(t, "DEF boost", sphereSupportBoostedValue(p.Effects, "DEF_UP_BOOST", a.skill.Attribute, param, 1000), rate)
 								}
 								wantDamage := 1000
 								if strong {
@@ -118,22 +119,23 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									}
 								}
 							case 6:
+								rate := 1000
 								if own {
 									mod2Effect(t, p.Effects, "BEGINNING_DRAW", "")
 									finalEqual(t, "resistance boost", mod2Effect(t, p.Effects, "ATTR_DEF_DOWN_BOOST", "").Rate, 500)
-									rate := 1060
+									rate = 1060
 									if strong {
-										rate = 1120
+										rate = 1200
 									}
-									for _, param := range []string{"ATK", "INT"} {
-										finalEqual(t, "ATK debuff boost", sphereSupportBoostedValue(p.Effects, "ATK_BREAK_BOOST", a.skill.Attribute, param, 1000), rate)
-									}
+								}
+								for _, param := range []string{"ATK", "INT"} {
+									finalEqual(t, "ATK debuff boost", sphereSupportBoostedValue(p.Effects, "ATK_BREAK_BOOST", a.skill.Attribute, param, 1000), rate)
 								}
 							case 7:
 								mag += 50000
 								ml += 25000
+								ratePhys, rateMagic = 150, 150
 								if own {
-									ratePhys, rateMagic = 160, 160
 									finalEqual(t, "INT boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "INT", 1000), 1200)
 								}
 							case 8:
@@ -149,13 +151,13 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								value := 40000
 								if strong {
 									value = 60000
-									ratePhys, rateMagic = 100, 100
+									ratePhys, rateMagic = 150, 150
 								}
 								al += value
 								ml += value
 							case 10:
 								hp += 12000
-								ratePhys, rateMagic = 100, 100
+								ratePhys, rateMagic = 150, 150
 								if strong {
 									for _, param := range []string{"ATK", "INT"} {
 										finalEqual(t, "team ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1300)
@@ -182,10 +184,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								}
 								rate := 100
 								if strong {
-									rate = 150
-									if family == 2 {
-										rate = 200
-									}
+									rate = 200
 								}
 								if family == 2 && !own && !strong {
 									rate = 0

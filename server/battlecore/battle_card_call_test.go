@@ -58,6 +58,54 @@ func TestCardCallFieldFlowsThroughUserAttackToIndependentBlessPayload(t *testing
 	}
 }
 
+func TestTenBlessHoldsTriggerAndFreeExpiredSlot(t *testing.T) {
+	const holdMax = 10
+	engine := &BattleEngine{catalog: &CombatCatalog{}, holdMax: holdMax, turn: 1, enemyCount: 1, rng: newXorShift128(1)}
+	player := &engine.players[0]
+	*player = battlePlayer{MemberType: 1, HP: 100, MaxHP: 1000}
+	engine.enemies[0] = battleEnemy{MemberType: 5, HP: 1000, MaxHP: 1000}
+	action := battleAction{
+		memberType: 1, cardLevel: 1,
+		callSkill: CombatSkillDefinition{ID: 1, Target: "SELF", AppendTrigger: "USER_ATTACK_END"},
+		callRoles: []CombatSkillRole{{Function: "HEAL_FIXED", Target: "SELF", Parameters: [10]string{"10"}}},
+	}
+	role := CombatSkillRole{Function: "BLESS", Target: "SELF", Parameters: [10]string{"2", "0", "1"}}
+	for index := range holdMax {
+		if index == holdMax-1 {
+			role.Parameters[0] = "1"
+		}
+		rows, err := engine.executePlayerBless(action, role, 1)
+		if err != nil || len(rows) != 1 || rows[0].Command != CommandHoldSet || rows[0].Args[5] != int64(index) {
+			t.Fatalf("blessing slot %d registration: %v, %v", index, rows, err)
+		}
+	}
+	if rows, err := engine.executePlayerBless(action, role, 1); err != nil || len(rows) != 0 || len(player.BlessHolds) != holdMax {
+		t.Fatalf("eleventh blessing at capacity: %v, %v", rows, err)
+	}
+	rows, err := engine.executeBlessHolds("USER_ATTACK_END", 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	triggered := 0
+	for _, row := range rows {
+		if row.Command == CommandHoldSkill {
+			if row.Args[2] != int64(triggered) {
+				t.Fatalf("blessing trigger index = %d, want %d", row.Args[2], triggered)
+			}
+			triggered++
+		}
+	}
+	if triggered != holdMax || player.HP != 200 {
+		t.Fatalf("triggered %d blessings, HP = %d, want %d blessings and 200 HP", triggered, player.HP, holdMax)
+	}
+	if lost := tickPlayerBlessHolds(player); len(lost) != 1 || lost[0].Command != CommandHoldLost || lost[0].Args[3] != holdMax-1 {
+		t.Fatalf("tenth blessing expiry: %v", lost)
+	}
+	if rows, err := engine.executePlayerBless(action, role, 1); err != nil || len(rows) != 1 || rows[0].Args[5] != holdMax-1 {
+		t.Fatalf("expired blessing slot reuse: %v, %v", rows, err)
+	}
+}
+
 func TestNativeAppendPassSnapshotsConditionsAndDefersLostRows(t *testing.T) {
 	engine := &BattleEngine{catalog: &CombatCatalog{}, rng: newXorShift128(1)}
 	for i := range engine.players {

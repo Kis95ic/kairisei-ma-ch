@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="5276d806ffea4255546a21f913b7073688311c90b637c4b3ba9113b3e8cc2f2f"
+SPEC_SHA256="0f3c5b9e5c54e682a4f9eb164b73d3dedf3ffe986d10ebd37e140884544b36d7"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -285,30 +285,30 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             effects=[damage(target,15 if strong else 6)]+[boost("ATK_UP_BOOST",target,20 if strong else 10,x) for x in ("ATK","INT")]
             if strong: effects.append(gauge(15))
         elif family==3:
-            effects=[r("BEGINNING_DRAW","SELF")]+[boost("DEF_UP_BOOST","SELF",18 if strong else 9,x) for x in ("DEF","MDEF")]
+            effects=[r("BEGINNING_DRAW","SELF")]+[boost("DEF_UP_BOOST","SELF",20 if strong else 9,x) for x in ("DEF","MDEF")]
             if strong: effects.append(r("DAMAGE_CUT2","FRIEND_ALL",99,0,0,100,0,guard,"ALL",0,0))
         elif family==4:
             effects=pair("DEF_UP_FIXED","FRIEND_ALL",("DEF","MDEF"),30000 if strong else 15000)
-            effects += [boost("DEF_UP_BOOST","FRIEND_ALL",15 if strong else 10,x) for x in ("DEF","MDEF")]
+            effects += [boost("DEF_UP_BOOST","FRIEND_ALL",20 if strong else 10,x) for x in ("DEF","MDEF")]
             if strong: effects.append(r("GUTS","FRIEND_ALL",99,1,30))
         elif family==5:
             effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "PHYSICS"),r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]
             if strong:
                 effects += [fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","ATK",50000)]+[r("GUARD_BREAK_CUT","FRIEND_ALL",99,0,0,150,0,x) for x in ("DEF","MDEF")]
         elif family==6:
-            effects=[r("BEGINNING_DRAW","SELF"),boost("ATTR_DEF_DOWN_BOOST","SELF",50)]+[boost("ATK_BREAK_BOOST","SELF",12 if strong else 6,x) for x in ("ATK","INT")]+[r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]
+            effects=[r("BEGINNING_DRAW","SELF"),boost("ATTR_DEF_DOWN_BOOST","SELF",50)]+[boost("ATK_BREAK_BOOST","SELF",20 if strong else 6,x) for x in ("ATK","INT")]+[r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]
         elif family==7:
-            effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","INT",50000),fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",25000),damage("SELF",16),boost("ATK_UP_BOOST","SELF",20,"INT")]
+            effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","INT",50000),fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",25000),damage("FRIEND_ALL",15),boost("ATK_UP_BOOST","SELF",20,"INT")]
             if strong: effects.append(r("NEED_COST_DOWN","SELF",99,2,"ALL","NULL","NULL",0,9,0,0))
         elif family==8:
             effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "MAGIC")]
-            effects += [boost("ATK_BREAK_BOOST","FRIEND_ALL",15 if strong else 10,x) for x in ("ATK","INT")]
+            effects += [boost("ATK_BREAK_BOOST","FRIEND_ALL",20 if strong else 10,x) for x in ("ATK","INT")]
             if strong: effects.append(boost("ATTR_DEF_DOWN_BOOST","FRIEND_ALL",100))
         elif family==9:
             effects=[r("BEGINNING_DRAW","SELF"),r("NEED_COST_DOWN","SELF",99,1,"ALL","NULL","NULL",0,4,0,0)]+pair("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL",("ATK","INT"),60000 if strong else 40000)
-            if strong: effects.append(damage("FRIEND_ALL",10))
+            if strong: effects.append(damage("FRIEND_ALL",15))
         elif family==10:
-            effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",12000),damage("FRIEND_ALL",10)]
+            effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",12000),damage("FRIEND_ALL",15)]
             if strong: effects += [boost("ATK_UP_BOOST","FRIEND_ALL",30,x) for x in ("ATK","INT")]
         elif family==11:
             effects=[gauge(15),damage("FRIEND_ALL",15),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",12000)]

@@ -195,7 +195,7 @@ class SanqianGeneratedTests(unittest.TestCase):
                 roles = self.passive_roles[s[49]]
                 self.assertNotIn("BEGINNING_DRAW", {r[8] for r in roles})
                 self.assertEqual(roles[0][8:10], ["DAMAGE_BOOST", "FRIEND_ALL"])
-                self.assertEqual(roles[0][20:27], ["99", "120" if job in (0, 3) else "150", "0", "0", "0",
+                self.assertEqual(roles[0][20:27], ["99", "150", "0", "0", "0",
                                                  patch.mod2.ATTRIBUTES[i % 5], "ALL"])
                 if i // 5 in (0, 3):
                     hp = roles[1]

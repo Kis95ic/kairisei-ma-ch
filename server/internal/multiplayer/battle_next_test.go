@@ -174,7 +174,7 @@ func TestRoomAwakeningCarriesBossCostAndDiscard(t *testing.T) {
 			hub.combat = catalog
 			server := &Server{hub: hub, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 			client := &clientConn{server: server, conn: &sessionTestConn{}}
-			spec := RoomSpec{BossID: 1, EnemyPartyID: 1, CostInitial: 3, HoldMax: 6, Seed: 602, Owner: members[0],
+			spec := RoomSpec{BossID: 1, EnemyPartyID: 1, CostInitial: 3, HoldMax: 10, Seed: 602, Owner: members[0],
 				AwakeTakeover: battlecore.WaveTakeover{KeepCost: keep, KeepDeckTrash: keep}, Battles: []gamestate.TeamBattleReplayBattle{{EnemyPartyID: 1}, {EnemyPartyID: 1, EnemyType: 4}}}
 			credential, err := hub.IssueCreate(spec)
 			if err != nil {
@@ -199,8 +199,8 @@ func TestRoomAwakeningCarriesBossCostAndDiscard(t *testing.T) {
 				count := 0
 				for _, row := range rows {
 					if row.Command == CommandHoldMax {
-						if row.Args[1] != 6 {
-							t.Fatal("room lost the configured six hold slots", row)
+						if row.Args[1] != int64(spec.HoldMax) {
+							t.Fatalf("room hold capacity = %d, want %d", row.Args[1], spec.HoldMax)
 						}
 						count++
 					}

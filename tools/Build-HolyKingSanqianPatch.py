@@ -55,10 +55,7 @@ def texts(job, element, guard):
             "己方全员/解除黑暗、感电、中毒\n己方全员/解除物理＆魔法伤害降低") if job == 3 else ""
     if call:
         active += "\n━━祝福━━\n【祝福对象/2枚以上/敌方行动后发动】\n" + call.replace("{1}", "{101}")
-    ex = (f"己方全员/提升12%{element}属性的物理＆魔法伤害",
-          f"己方全员/提升15%{element}属性的物理＆魔法伤害",
-          f"己方全员/提升15%{element}属性的物理＆魔法伤害",
-          f"己方全员/提升12%{element}属性的物理＆魔法伤害")[job]
+    ex = f"己方全员/提升15%{element}属性的物理＆魔法伤害"
     passive = "《常驻发动》\n"
     if job in (0, 3):
         passive += "己方全员/最大HP提升12000\n"
@@ -168,8 +165,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
         emit(rows, effects, a, active_id, active_id + 2, 0, payload, [("RANDOM", 0)], "", visual, 1)
 
     for leader in (False, True):
-        rate = 120 if job in (0, 3) else 150
-        payload = [r("DAMAGE_BOOST", "FRIEND_ALL", 99, rate, 0, 0, 0, attribute, "ALL", 0, 0)]
+        payload = [r("DAMAGE_BOOST", "FRIEND_ALL", 99, 150, 0, 0, 0, attribute, "ALL", 0, 0)]
         if job in (0, 3):
             payload.append(fixed("ATK_UP_FIXED", "MAX_HP", 12000, turns=99, grow=False))
         if leader:

@@ -58,8 +58,8 @@ func TestModernSoloStartRetainsIdentityAcrossReloadAndStartsAfterAbandon(t *test
 		if json.Unmarshal([]byte(lines[0]), &common) != nil || common.Code != 0 || json.Unmarshal([]byte(lines[1]), &result) != nil {
 			t.Fatal("start response", response.Body.String())
 		}
-		if result.HoldMax != 6 {
-			t.Fatal("start omitted the configured six hold slots", result.HoldMax)
+		if result.HoldMax != 10 {
+			t.Fatalf("start hold_max = %d, want 10", result.HoldMax)
 		}
 		return result.StartTime, result.Seed
 	}

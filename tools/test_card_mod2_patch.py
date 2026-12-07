@@ -342,7 +342,7 @@ class GeneratedPatchTests(unittest.TestCase):
                     self.assertEqual({r[26] for r in boosts},set(params))
                     for boost in boosts:
                         self.assertEqual(boost[9],"SELF" if family==2 and not strong else "FRIEND_ALL")
-                        self.assertEqual(boost[23],("200" if family==2 else "150") if strong else "100")
+                        self.assertEqual(boost[23],"200" if strong else "100")
                         self.assertEqual(boost[25],item["attribute"])
 
     def test_normal_costs_are_cloned_without_changing_shared_skills(self):

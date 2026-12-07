@@ -12,6 +12,9 @@ func TestSanqianSingerBlessingTwoCardGate(t *testing.T) {
 			for count := 0; count <= 3; count++ {
 				t.Run(fmt.Sprintf("element%d/L%d/cards%d", element, level, count), func(t *testing.T) {
 					e, a := finalEngine(catalog, 9, 99873016+element, level)
+					for i := range e.enemies[:e.enemyCount] {
+						e.enemies[i].Trance.State = 1
+					}
 					if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 						t.Fatal(err)
 					}

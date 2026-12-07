@@ -33,9 +33,14 @@ func TestCardMod2FinalConjunctiveGates(t *testing.T) {
 	catalog := finalCatalog(t)
 	for _, family := range []int{2, 6, 8} {
 		for element := 0; element < 5; element++ {
-			for mask := 0; mask < 4; mask++ {
+			for mask := 0; mask < 8; mask++ {
 				t.Run(fmt.Sprintf("%d/%d/%d", family, element, mask), func(t *testing.T) {
 					e, a := finalEngine(catalog, family, finalStarts[family]+element, 99)
+					if mask&4 == 0 {
+						for i := range e.enemies[:e.enemyCount] {
+							e.enemies[i].Trance.State = 1
+						}
+					}
 					if mask&1 != 0 {
 						e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute}})
 					}
@@ -44,20 +49,11 @@ func TestCardMod2FinalConjunctiveGates(t *testing.T) {
 						chain = 4
 					}
 					_, got := e.selectCombatSkillBranchWithIndex(a, e.turnActions, map[string]int{a.skill.Attribute: chain})
-					want := mask
-					if family == 2 {
-						want = 0
-						if mask&1 != 0 {
-							want = 1
-						}
-						if mask == 3 {
-							want = 2
-						}
-					}
-					if family == 6 {
-						want = 0
-						if mask == 3 {
-							want = 1
+					want := boolInt(mask&3 == 3)
+					if mask&4 != 0 {
+						want += 2
+						if chain < 4 {
+							want = 4
 						}
 					}
 					finalEqual(t, "AND gate", got, want)
@@ -88,7 +84,7 @@ func TestCardMod2FinalHeatIgnoresDisabledAndOtherStates(t *testing.T) {
 func TestCardMod2FinalOwenCostBoundaries(t *testing.T) {
 	catalog := finalCatalog(t)
 	for element := 0; element < 5; element++ {
-		for _, sample := range []struct{ total, branch int }{{5, 0}, {6, 0}, {7, 1}, {10, 1}, {11, 2}, {15, 2}} {
+		for _, sample := range []struct{ total, branch int }{{5, 2}, {6, 2}, {7, 2}, {10, 2}, {11, 3}, {15, 3}} {
 			e, a := finalEngine(catalog, 4, 10219026+element, 99)
 			finalEqual(t, "Owen original cost", a.skill.Cost, 5)
 			e.players[0].CardCostDown[1] = 4

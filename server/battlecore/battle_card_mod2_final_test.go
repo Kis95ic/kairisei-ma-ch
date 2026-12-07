@@ -52,25 +52,21 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							ratePhys, rateMagic := 0, 0
 							switch family {
 							case 0:
-								if own {
-									ratePhys, rateMagic = 180, 180
-								}
+								ratePhys, rateMagic = 150, 150
 							case 1:
 								if own || strong {
 									al += 80000
 									ml += 80000
 								}
 								if strong {
-									ratePhys, rateMagic = 60, 60
+									ratePhys, rateMagic = 150, 150
 								}
-								if own {
-									for _, param := range []string{"ATK", "INT"} {
-										finalEqual(t, "ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1200)
-									}
+								for _, param := range []string{"ATK", "INT"} {
+									finalEqual(t, "ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1000+200*boolInt(strong))
 								}
 							case 2:
 								if strong {
-									ratePhys, rateMagic, ga = 120, 120, 15
+									ratePhys, rateMagic, ga = 150, 150, 15
 								} else if own {
 									ratePhys, rateMagic = 60, 60
 								}
@@ -167,6 +163,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								}
 							case 11:
 								ga = 15
+								ratePhys, rateMagic = 150, 150
 								debuff := 1000
 								if strong {
 									debuff = 850
@@ -186,6 +183,9 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								rate := 100
 								if strong {
 									rate = 150
+									if family == 2 {
+										rate = 200
+									}
 								}
 								if family == 2 && !own && !strong {
 									rate = 0
@@ -197,8 +197,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							}
 							if family == 11 {
 								hp += 12000
-								finalEqual(t, "Pellias healing boost", supportHealValue(p.Effects, a.skill, 1000), 1150)
-								finalEqual(t, "Pellias other element heal", supportHealValue(p.Effects, CombatSkillDefinition{Attribute: "NEUTRAL", Cost: 5}, 1000), 1000)
+								finalEqual(t, "Pellias healing", supportHealValue(p.Effects, a.skill, 1000), 1000)
 							}
 							finalEqual(t, "ATK", p.Attack, atk)
 							finalEqual(t, "INT", p.Magic, mag)
@@ -262,6 +261,9 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 			for _, level := range []int{1, 50, 80, 99} {
 				t.Run(fmt.Sprintf("family%d/element%d/level%d", family, element, level), func(t *testing.T) {
 					e, a := finalEngine(catalog, family, finalStarts[family]+element, level)
+					for i := range e.enemies[:e.enemyCount] {
+						e.enemies[i].Trance.State = 1
+					}
 					other := battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute}}
 					e.turnActions = append(e.turnActions, other)
 					if family == 5 {
@@ -352,19 +354,33 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 					switch family {
 					case 1:
 						finalAttackCallDamage(t, e, rows, beforeHP, 7)
-						finalEqual(t, "blessing ATK", owner.Attack, 10000+finalR(6000, level)+2500)
-						finalEqual(t, "blessing INT", owner.Magic, 10000+finalR(6000, level)+2500)
+						finalEqual(t, "blessing ATK", owner.Attack, 10000+60*level+2500)
+						finalEqual(t, "blessing INT", owner.Magic, 10000+60*level+2500)
+						for _, enemy := range e.enemies[:e.enemyCount] {
+							dot := mod2Effect(t, enemy.Effects, finalDots[element], "")
+							finalEqual(t, "blessing DOT duration", dot.Remaining, 4)
+							finalEqual(t, "blessing DOT damage", dot.Value, owner.Magic*48)
+						}
+						e.players[1].BlessHolds = append(e.players[1].BlessHolds, owner.BlessHolds[0])
 						// Existing holds extend first; the new hold starts with four turns.
 						if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 							t.Fatal(err)
 						}
 						finalEqual(t, "old blessing extended", owner.BlessHolds[0].Remaining, 5)
 						finalEqual(t, "new blessing duration", owner.BlessHolds[1].Remaining, 4)
+						finalEqual(t, "ally blessing extended", e.players[1].BlessHolds[0].Remaining, 5)
 						owner.BlessHolds = owner.BlessHolds[:1]
+						e.players[1].BlessHolds = nil
 					case 3:
 						for _, p := range e.players {
 							finalEqual(t, "blessing gauge", p.Burst, 30)
 							finalEqual(t, "blessing draw", mod2Effect(t, p.Effects, "DEAL_BONUS", "").Value, 4)
+							for _, kind := range []string{"PHYSICS", "MAGIC"} {
+								boosts := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
+								if len(boosts) != 1 || boosts[0].Uses != 10 || boosts[0].Remaining != 3 || boosts[0].Rate != 200 {
+									t.Fatalf("Tristan blessing boost: %+v", boosts)
+								}
+							}
 						}
 					case 9:
 						for _, p := range e.players {
@@ -372,19 +388,36 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 							finalEqual(t, "blessing INT", p.Magic, 10000+finalR(100000, level))
 							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalR(100000, level))
 							finalEqual(t, "blessing magic limit", p.LimitMagic, 99999+finalR(100000, level))
+							finalEqual(t, "blessing duration", mod2Effect(t, p.Effects, "ATK_UP_FIXED", "ATK").Remaining, 4)
+							finalEqual(t, "blessing gauge", p.Burst, 30)
 						}
 					case 10:
 						for _, p := range e.players {
 							finalEqual(t, "blessing HP", p.MaxHP, 100000+finalR(100000, level))
-							finalEqual(t, "blessing healing", p.HP, 10000+finalR(30000, level)+finalR(100000, level))
+							finalEqual(t, "blessing healing", p.HP, min(100000, 10000+finalR(100000, level))+finalR(100000, level))
 							finalEqual(t, "blessing limit", p.LimitAttack, 99999+finalR(100000, level))
-							finalEqual(t, "blessing gauge", p.Burst, 25)
+							finalEqual(t, "blessing HP duration", mod2Effect(t, p.Effects, "ATK_UP_FIXED", "MAX_HP").Remaining, 4)
+							finalEqual(t, "blessing gauge", p.Burst, 30)
 						}
 					}
 					e.turn++
 					e.tickBlessHolds()
+					for i := range e.enemies[:e.enemyCount] {
+						e.enemies[i].Trance.State = 2
+					}
+					for i := range e.players {
+						e.players[i].Burst = 0
+					}
 					if rows, err := e.executeBlessHolds(timing, 22); err != nil || finalHoldCount(rows) != 1 {
 						t.Fatal("repeat blessing failed")
+					}
+					if family != 1 {
+						for _, p := range e.players {
+							finalEqual(t, "hot blessing skips gauge", p.Burst, 0)
+						}
+						for _, enemy := range e.enemies[:e.enemyCount] {
+							finalEqual(t, "hot blessing reduces heat", enemy.Trance.Value, 600)
+						}
 					}
 					for len(owner.BlessHolds) > 0 {
 						e.turn++
@@ -430,9 +463,10 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 	}
 }
 
-var finalSlots = [][]int{{4, 5, 4, 5}, {5, 5}, {4, 5, 5}, {5, 5, 5}, {5, 5, 5}, {5, 4}, {4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5}, {3, 4, 5, 5}, {5}, {2, 4, 4, 5, 4}}
-var finalPassiveSlots = [][]int{{2, 3}, {4, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
+var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5, 5}, {5}, {2, 5, 5, 5, 5}}
+var finalPassiveSlots = [][]int{{2, 3}, {2, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
+var finalDots = []string{"BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON"}
 
 func finalCatalog(t *testing.T) *CombatCatalog {
 	t.Helper()
@@ -538,32 +572,27 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							e, a := finalEngine(catalog, family, id, level)
 							chain := 1
 							other := battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute, Kind: "DEFENSE"}}
+							hot := family != 3 && family != 5 && family != 10 && variant >= 2 || family == 11
+							if !hot {
+								for i := range e.enemies[:e.enemyCount] {
+									e.enemies[i].Trance.State = 1
+								}
+							}
 							switch family {
 							case 0, 7:
 								other.skill.Cost = 5 + (variant & 1)
 								e.turnActions = append(e.turnActions, other)
-								if variant&2 == 0 {
-									for i := 0; i < e.enemyCount; i++ {
-										e.enemies[i].Trance.State = 1
-									}
+							case 1, 4:
+								if variant&1 != 0 {
+									other.skill.Cost = 6
+									e.turnActions = append(e.turnActions, other)
 								}
-							case 1, 2, 3:
+							case 3:
 								if variant > 0 {
 									e.turnActions = append(e.turnActions, other)
 								}
-								if family == 3 && variant == 2 {
+								if variant == 2 {
 									other.cardType = 3
-									e.turnActions = append(e.turnActions, other)
-								}
-								if family == 2 && variant == 2 {
-									chain = 4
-								}
-							case 4:
-								if variant > 0 {
-									other.skill.Cost = 2
-									if variant == 2 {
-										other.skill.Cost = 6
-									}
 									e.turnActions = append(e.turnActions, other)
 								}
 							case 5:
@@ -572,24 +601,16 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									a.target = 2
 								}
 								e.players[0].ArthurType = 1
-							case 6:
-								if variant == 1 {
-									e.turnActions = append(e.turnActions, other)
-									chain = 4
-								}
-							case 8:
-								if variant&1 != 0 {
+							case 2, 6, 8:
+								if variant == 1 || variant == 3 || variant == 4 {
 									e.turnActions = append(e.turnActions, other)
 								}
-								if variant&2 != 0 {
+								if variant >= 1 && variant <= 3 {
 									chain = 4
 								}
 							case 9:
 								if variant%2 == 0 {
 									e.turn = 3
-								}
-								if variant >= 2 {
-									e.turnActions = append(e.turnActions, other)
 								}
 							case 11:
 								a.target = 1
@@ -608,14 +629,16 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							if _, err = encodeOptionalBattleResults(rows); err != nil {
 								t.Fatal(err)
 							}
-							gauge := 0
-							for _, role := range roles {
-								if role.Function == "BURST_GAUGE_QUICK_UP" {
-									gauge = combatParameterInt(role.Parameters[0])
-								}
+							gauge := []int{50, 30, 30, 0, 30, 20, 30, 50, 30, 30, 0, 30}[family]
+							if hot && family != 11 {
+								gauge = 0
 							}
 							for _, p := range e.players {
 								finalEqual(t, "team gauge", p.Burst, gauge)
+							}
+							heatReduced := hot && (family != 11 || variant == 1 || variant == 2 || variant == 4)
+							for _, enemy := range e.enemies[:e.enemyCount] {
+								finalEqual(t, "enemy heat", enemy.Trance.Value, 800-200*boolInt(heatReduced))
 							}
 							effect := func(p int, fn, param string) battleEffect { return mod2Effect(t, e.players[p].Effects, fn, param) }
 							enemyEffect := func(fn, param string) battleEffect { return mod2Effect(t, e.enemies[0].Effects, fn, param) }
@@ -655,22 +678,17 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								finalEqual(t, "attack display", e.cardDisplayPower(&e.players[0], level, selected, roles), finalR(450000, level)+100000+extra)
 							case 1:
 								n := 1
-								if variant == 1 {
+								if variant&1 != 0 {
 									n = 5
 								}
 								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(240000, level)*n)
 								finalEqual(t, "enchant", effect(0, "ENCHANT", "").Value, finalR(240000, level)*n)
 							case 2:
-								n := variant + 1
-								wantGauge := 0
-								if variant > 0 {
-									wantGauge = 20
-								}
+								strong := variant == 1 || variant == 3
 								for i, p := range e.players {
-									finalEqual(t, "Gawain team gauge", p.Burst, wantGauge)
 									bonus := 0
-									if i == 0 || variant == 2 {
-										bonus = finalR(50000, level) * n
+									if i == 0 || strong {
+										bonus = finalR(50000, level) * (1 + 2*boolInt(strong))
 									}
 									finalEqual(t, "ATK", p.Attack, 10000+bonus)
 									finalEqual(t, "INT", p.Magic, 10000+bonus)
@@ -691,60 +709,59 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								}
 								finalEqual(t, "cover rate", effect(0, "COVERING", "").Rate, 900)
 							case 4:
-								n := variant + 1
-								res := []int{40000, 80000, 120000}[variant]
+								n := 1 + 2*(variant&1)
+								res := 40000 * n
 								for i := range e.players {
 									finalEqual(t, "enchant", effect(i, "ENCHANT", "").Value, finalR(400000, level)*n)
 									guard := effect(i, "ATTR_DEF_UP", "")
 									// Native resistance-up stores the fixed damage delta as negative.
 									finalEqual(t, "resistance up", guard.Value, -finalR(res, level))
-									if guard.Attribute != finalGuards[element] || effect(i, "ATTR_CUT_ATTACK", "").Attribute != finalGuards[element] {
+									cut := effect(i, "ATTR_CUT_ATTACK", "")
+									finalEqual(t, "elemental cut", cut.Rate, 300+100*(n-1))
+									if guard.Attribute != finalGuards[element] || cut.Attribute != finalGuards[element] {
 										t.Fatal("wrong defensive element")
 									}
 								}
 							case 5:
-								for _, p := range e.players {
+								for i, p := range e.players {
 									finalEqual(t, "DEF", p.Defense, 1000+100*level+1500)
-								}
-								if variant == 0 {
-									for i, p := range e.players {
-										for _, kind := range []string{"PHYSICS", "MAGIC"} {
-											boost := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
-											if len(boost) != 1 || boost[0].Uses != 10 || boost[0].Remaining != 3 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
-												t.Fatalf("team counted boost player %d %s: %+v", i, kind, boost)
-											}
+									finalEqual(t, "MDEF", p.MDefense, 1000+100*level+1500)
+									for _, kind := range []string{"PHYSICS", "MAGIC"} {
+										boost := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
+										if variant == 1 && kind == "MAGIC" {
+											finalEqual(t, "millionaire no magic boost", len(boost), 0)
+										} else if len(boost) != 1 || boost[0].Uses != 10 || boost[0].Remaining != 3 || countedDamageHitRate(boost, 9) != 200 || countedDamageHitRate(boost, 10) != 0 {
+											t.Fatalf("team counted boost player %d %s: %+v", i, kind, boost)
 										}
 									}
-								} else {
+								}
+								if variant == 1 {
 									finalEqual(t, "token CALL", e.players[1].Tokens[0].SkillID, card.CallSkillID)
 									finalEqual(t, "token level", e.players[1].Tokens[0].Level, level)
 								}
 							case 6:
 								finalEqual(t, "mark", weaknessAdjustedPower(1000, e.enemies[0].Effects), 2200)
 								finalEqual(t, "mark target", weaknessAdjustedPower(1000, e.enemies[1].Effects), 1000)
-								rate := 15
-								if variant == 1 {
-									rate = 18
-								}
+								strong := variant == 1 || variant == 3
+								rate := 15 + 3*boolInt(strong)
 								for i, enemy := range e.enemies[:2] {
 									delta := 0
-									if i == 0 || variant == 1 {
+									if i == 0 || strong {
 										delta = 100*level + 100*rate
 									}
 									finalEqual(t, "enemy ATK", enemy.Attack, 100000-delta)
 									finalEqual(t, "enemy INT", enemy.Magic, 100000-delta)
-								}
-								if variant == 1 {
-									finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(1200000, level))
+									dot := mod2Effect(t, enemy.Effects, finalDots[element], "")
+									finalEqual(t, "Gareth DOT duration", dot.Remaining, 4)
+									finalEqual(t, "Gareth DOT damage", dot.Value, 480000)
 								}
 							case 8:
-								n := 1 + (variant & 1) + ((variant >> 1) & 1)
+								n := 1 + 2*boolInt(variant == 1 || variant == 3)
 								for _, p := range e.players {
 									finalEqual(t, "INT", p.Magic, 10000+finalR(50000, level)*n)
 									finalEqual(t, "INT limit", p.LimitMagic, 99999+finalR(50000, level)*n)
 									finalEqual(t, "ATK limit", p.LimitAttack, 99999+finalR(50000, level)*n)
 									finalEqual(t, "no physical ATK buff", p.Attack, 10000)
-									finalEqual(t, "Caradoc team gauge", p.Burst, 20)
 								}
 								finalEqual(t, "resistance down", enemyEffect("ATTR_DEF_DOWN", "").Value, finalR(400000, level)*n)
 							case 9:
@@ -753,8 +770,8 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									n = 2
 								}
 								for i, p := range e.players {
-									finalEqual(t, "HP cap", p.MaxHP, 100000+finalR(50000, level)*n)
-									finalEqual(t, "regen", effect(i, "REGENERATE_FIXED", "").Value, finalR(10000, level)*n)
+									finalEqual(t, "HP cap", p.MaxHP, 100000+finalR(100000, level))
+									finalEqual(t, "regen", effect(i, "REGENERATE_FIXED", "").Value, finalR(100000, level)*n)
 									finalEqual(t, "crit", effect(i, "CRITICAL_UP", "").Rate, 1000*n)
 								}
 							case 10:
@@ -778,7 +795,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									if variant == 2 {
 										bonus = finalR(100000, level)
 									}
-									finalEqual(t, "heal", p.HP, 10000+finalR(20000, level)+bonus)
+									finalEqual(t, "heal", p.HP, min(100000, 10000+finalR(200000, level))+bonus)
 									finalEqual(t, "HP cap", p.MaxHP, 100000+bonus)
 								}
 								if variant == 2 {
@@ -804,9 +821,9 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							if family == 2 || family == 8 || family == 11 {
 								finalEqual(t, "removed search preserves deck order", e.players[0].DeckOrder[0], 1)
 							}
-							blessing := family == 1 || family == 3 || family == 10 || family == 9 && variant >= 2
+							blessing := family == 1 && variant&1 != 0 || family == 3 || family == 9 || family == 10
+							finalEqual(t, "blessing count", len(e.players[0].BlessHolds), boolInt(blessing))
 							if blessing {
-								finalEqual(t, "blessing count", len(e.players[0].BlessHolds), 1)
 								hold := e.players[0].BlessHolds[0]
 								finalEqual(t, "blessing duration", hold.Remaining, 4)
 								finalEqual(t, "CALL level", hold.CardLevel, level)

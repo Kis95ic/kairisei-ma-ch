@@ -71,7 +71,7 @@ class CardMod2SafetyTests(unittest.TestCase):
                     self.assertIn(f"己方全员/3回合/付与3枚对{guard}属性全护盾",active)
                     self.assertNotIn("每枚使",active)
                 for text in (active,passive,call):
-                    for forbidden in ("按99级标示","效果槽","出卡时：","@ELEMENT@","@GUARD@","原始能量"):
+                    for forbidden in ("按99级标示","效果槽","出卡时：","@ELEMENT@","@GUARD@","@DOT@","原始能量"):
                         self.assertNotIn(forbidden,text)
                 self.assertEqual(bool(call),family in (1,3,5,9,10))
 
@@ -84,6 +84,10 @@ class CardMod2SafetyTests(unittest.TestCase):
         for skills, roles in [([skill] * 6, [role]), ([skill], [role] * 6)]:
             with self.assertRaises(ValueError):
                 patch.validate_programs(skills, roles, set(), {"ATTACK_AA"})
+        orphan = role.copy()
+        orphan[0] = "92000070"
+        with self.assertRaisesRegex(ValueError, "Unreferenced"):
+            patch.validate_programs([skill], [role, orphan], set(), {"ATTACK_AA"})
         skill[36] = "CUSTOM_CONDITION"
         with self.assertRaisesRegex(ValueError, "Unknown client condition"):
             patch.validate_programs([skill], [role], set(), {"ATTACK_AA"})
@@ -189,17 +193,17 @@ class GeneratedPatchTests(unittest.TestCase):
         # Reviewed offsets/increments, independent of the builder's growth helper.
         curves={
             0:{21:(45,4545),12:(21,12121)},
-            1:{2:(24,2424),11:(24,2424)},
+            1:{2:(24,2424),11:(24,2424),212:(0,60)},
             2:{1:(5,505),21:(5,505)},
             3:{22:(0,100)},
-            4:{11:(40,4040),61:(80,8080),111:(120,12120),22:(4,404),72:(8,808),122:(12,1212)},
+            4:{11:(40,4040),61:(120,12120),22:(4,404),72:(12,1212)},
             5:{12:(0,100),112:(0,100)},
             6:{12:(0,100)},
             7:{21:(45,4545),12:(21,12121)},
             8:{1:(5,505),11:(5,505),22:(40,4040)},
-            9:{1:(1,101),11:(5,505)},
-            10:{2:(0,200),22:(0,200)},
-            11:{1:(2,202),121:(21,12121)},
+            9:{1:(10,1010),11:(10,1010)},
+            10:{2:(0,200),22:(0,200),51:(10,1010),81:(10,1010)},
+            11:{1:(20,2020),121:(21,12121)},
         }
         def render(branches,text,level):
             def replace(match):
@@ -226,6 +230,9 @@ class GeneratedPatchTests(unittest.TestCase):
             element=patch.ELEMENTS[patch.ATTRIBUTES.index(item["attribute"])]
             guard=patch.ELEMENTS[patch.ATTRIBUTES.index(patch.GUARDS[patch.ATTRIBUTES.index(item["attribute"])])]
             expected=sample_blocks[family*2].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
+            if family in (1,6):
+                dot_name=("燃烧","冻结","裂伤","感电","中毒")[patch.ELEMENTS.index(element)]
+                expected=expected.replace("燃烧",dot_name)
             self.assertEqual(render(branches,text,99),expected)
             expected_passive=sample_blocks[family*2+1].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
             self.assertEqual(passive_text[str(item["passive_id"])].replace("<br>","\n"),expected_passive)
@@ -258,21 +265,21 @@ class GeneratedPatchTests(unittest.TestCase):
             ("PARAM_DOWN","ATTR_DEF_DOWN",2,1,(2448,193944,240000)),
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",21,3,(510,40405,50000)),
             ("PER_SUCCESS","COVERING",1,1,(90,90,90)),
-            ("PER_SUCCESS","ATTR_CUT_ATTACK",1,1,(10,10,10)),
+            ("PER_SUCCESS","ATTR_CUT_ATTACK",1,1,(30,30,30)),
             ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",1,1,(20,20,20)),
             ("PER_SUCCESS","WEAKNESS",1,1,(120,120,120)),
             ("ATTACK","ATTACK_AA",21,3,(4590,363645,450000)),
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",1,1,(510,40405,50000)),
-            ("REGENERATE","REGENERATE_FIXED",1,1,(102,8081,10000)),
+            ("REGENERATE","REGENERATE_FIXED",1,1,(1020,80810,100000)),
             ("PARAM_UP","ATK_UP_BY_SELF_PARAM",2,1,(200,16000,19800)),
-            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",11,2,(20,20,20)),
+            ("PER_SUCCESS","HEAL_FIXED",1,1,(2040,161620,200000)),
         ]
         calls={
             1:("ATTACK","ATTACK_AA",(1020,80810,100000)),
             3:("PER_SUCCESS","BURST_GAUGE_QUICK_UP",(30,30,30)),
             5:("ATTACK","ATTACK_AA",(3570,282835,350000)),
             9:("PARAM_UP","ATK_UP_FIXED",(1020,80810,100000)),
-            10:("HEAL","HEAL_FIXED",(306,24243,30000)),
+            10:("HEAL","HEAL_FIXED",(1020,80810,100000)),
         }
         for card in self.report["cards"]:
             family=card["family"]
@@ -313,15 +320,11 @@ class GeneratedPatchTests(unittest.TestCase):
                 selected=[r for r in roles if r[0]==branch[49]]
                 self.assertNotIn("NEED_COST_DOWN",{r[8] for r in selected})
                 self.assertEqual(len(selected),{2:(3,4),4:(4,5),8:(3,4),11:(3,5)}[family][strong])
-                fn,params=expected.get(family,("HEAL_BOOST",()))
-                boosts=[r for r in selected if r[8]==fn]
-                self.assertEqual(len(boosts),2 if params else 1)
-                for boost in boosts:
-                    self.assertEqual(boost[9],"SELF" if family==2 and not strong else "FRIEND_ALL")
-                    self.assertEqual(boost[23],"150" if strong or family==11 else "100")
-                    self.assertEqual(boost[25],item["attribute"])
-                if params:self.assertEqual({r[26] for r in boosts},set(params))
                 if family==11:
+                    damage=[r for r in selected if r[8]=="DAMAGE_BOOST"]
+                    self.assertEqual(len(damage),1)
+                    self.assertEqual(damage[0][9],"FRIEND_ALL")
+                    self.assertEqual(damage[0][20:27],["99","150","0","0","0",item["attribute"],"ALL"])
                     hp=[r for r in selected if r[8]=="ATK_UP_FIXED" and r[21]=="MAX_HP"]
                     self.assertEqual(len(hp),1)
                     gauge=[r for r in selected if r[8]=="BURST_GAUGE_QUICK_UP"]
@@ -333,6 +336,14 @@ class GeneratedPatchTests(unittest.TestCase):
                     self.assertEqual({r[25] for r in cuts},{"ATK","INT"} if strong else set())
                     for cut in cuts:
                         self.assertEqual((cut[9],cut[23]),("FRIEND_ALL","150"))
+                else:
+                    fn,params=expected[family]
+                    boosts=[r for r in selected if r[8]==fn]
+                    self.assertEqual({r[26] for r in boosts},set(params))
+                    for boost in boosts:
+                        self.assertEqual(boost[9],"SELF" if family==2 and not strong else "FRIEND_ALL")
+                        self.assertEqual(boost[23],("200" if family==2 else "150") if strong else "100")
+                        self.assertEqual(boost[25],item["attribute"])
 
     def test_normal_costs_are_cloned_without_changing_shared_skills(self):
         relative=Path("_local/control/server")
@@ -443,14 +454,19 @@ class GeneratedPatchTests(unittest.TestCase):
                     if i:self.assertEqual(branch[36:41],["SELF_PLAY_COST_NUM","0","0",str(i+1),"0"])
                 self.assertEqual(skills[str(item["call_id"])][0][28:36],
                                  ["ENEMY_ACTION_END","4","SELF_PLAY_COST_NUM","0","0","2","0",""])
-            if family in (5,11):
-                programs=[branches[0 if family==5 else 1]]
-                if family==5:programs+=skills[str(item["call_id"])]
-                for program in programs:
-                    boosts=[r for r in roles[program[49]] if r[8]=="DAMAGE_BOOST_COUNT2"]
-                    self.assertEqual(len(boosts),2)
-                    self.assertEqual({r[25] for r in boosts},{"PHYSICS","MAGIC"})
-                    for boost in boosts:self.assertEqual(boost[20:25],["3","10","200","0",item["attribute"]])
+            programs=[]
+            if family==3:
+                programs=[(s,{"PHYSICS","MAGIC"}) for s in skills[str(item["call_id"])]]
+            elif family==5:
+                programs=[(branches[0],{"PHYSICS","MAGIC"}),(branches[1],{"PHYSICS"}),
+                          (skills[str(item["call_id"])][0],{"PHYSICS","MAGIC"})]
+            elif family==11:
+                programs=[(branches[1],{"PHYSICS","MAGIC"})]
+            for program,kinds in programs:
+                boosts=[r for r in roles[program[49]] if r[8]=="DAMAGE_BOOST_COUNT2"]
+                self.assertEqual(len(boosts),len(kinds))
+                self.assertEqual({r[25] for r in boosts},kinds)
+                for boost in boosts:self.assertEqual(boost[20:25],["3","10","200","0",item["attribute"]])
 
 
 if __name__ == "__main__":

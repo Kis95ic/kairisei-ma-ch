@@ -148,6 +148,9 @@ func TestCardMod2RevisionTristanAnyCardTiersAndBlessing(t *testing.T) {
 		for _, level := range []int{1, 50, 99} {
 			for count := 1; count <= 4; count++ {
 				e, a := finalEngine(catalog, 3, 10219006+element, level)
+				for i := range e.enemies[:e.enemyCount] {
+					e.enemies[i].Trance.State = 1
+				}
 				for n := 1; n < count; n++ {
 					e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: n + 1, skill: CombatSkillDefinition{Attribute: "NEUTRAL", Kind: "HEAL"}})
 				}

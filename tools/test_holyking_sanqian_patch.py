@@ -189,11 +189,14 @@ class SanqianGeneratedTests(unittest.TestCase):
             if i // 5 == 0:
                 self.assertNotIn("ENCHANT", {r[8] for s in active for r in self.roles[s[49]]})
             passive = self.passives[card[46]]
-            self.assertEqual([len(self.passive_roles[s[49]]) for s in passive], [2, 5])
+            self.assertEqual([len(self.passive_roles[s[49]]) for s in passive], [2, 5] if job in (0, 3) else [1, 4])
             self.assertEqual(passive[1][36:38], ["OWNER_CARD_DECK_INDEX", "1"])
             for s in passive:
                 roles = self.passive_roles[s[49]]
                 self.assertNotIn("BEGINNING_DRAW", {r[8] for r in roles})
+                self.assertEqual(roles[0][8:10], ["DAMAGE_BOOST", "FRIEND_ALL"])
+                self.assertEqual(roles[0][20:27], ["99", "120" if job in (0, 3) else "150", "0", "0", "0",
+                                                 patch.mod2.ATTRIBUTES[i % 5], "ALL"])
                 if i // 5 in (0, 3):
                     hp = roles[1]
                     self.assertEqual((hp[8], hp[9], hp[21]), ("ATK_UP_FIXED", "FRIEND_ALL", "MAX_HP"))
@@ -250,8 +253,13 @@ class SanqianGeneratedTests(unittest.TestCase):
             if i // 5 in (0, 3):
                 self.assertIn("最大HP提升12000", self.passives[card[46]][0][3])
             if i // 5 == 3:
-                call = self.skills[card[44]][0]
+                call, hot = self.skills[card[44]]
                 self.assertEqual(call[28:36], ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""])
+                self.assertEqual(hot[36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
+                self.assertEqual(self.roles[hot[49]][0][20:23], ["TRANCE", "20", "0"])
+                self.assertEqual([r[22:24] for r in self.roles[call[49]][1:]],
+                                 [["COST_BLOCK", "CARD_SEAL"], ["DARKNESS", "NULL"],
+                                  ["ELECTRIC", "POISON"], ["ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"]])
                 self.assertIn("【祝福对象/2枚以上/敌方行动后发动】", description)
                 self.assertEqual(branches[2][36:38], ["RANDOM", "0"])
 

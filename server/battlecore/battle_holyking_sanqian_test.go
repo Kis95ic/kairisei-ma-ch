@@ -59,22 +59,15 @@ func TestSanqianPassiveHPAndLeaderCost(t *testing.T) {
 								hp := mod2Effect(t, p.Effects, "ATK_UP_FIXED", "MAX_HP")
 								finalEqual(t, "persistent HP list", hp.ListType, 1)
 								finalEqual(t, "HP delta", hp.Delta, 12000)
-								for _, kind := range []string{"PHYSICS", "MAGIC"} {
-									_, rate := damageBoostTerms(p.Effects, a.skill.Attribute, kind, 9)
-									finalEqual(t, "team elemental damage", rate, 120)
-									_, unrelated := damageBoostTerms(p.Effects, "NEUTRAL", kind, 9)
-									finalEqual(t, "unrelated attribute", unrelated, 0)
-								}
 							} else {
 								finalEqual(t, "no unrequested HP", p.MaxHP, 100000)
-								fn, params := "DEF_UP_BOOST", []string{"DEF", "MDEF"}
-								if job == 2 {
-									fn, params = "ATK_BREAK_BOOST", []string{"ATK", "INT"}
-								}
-								for _, param := range params {
-									finalEqual(t, "team boost", sphereSupportBoostedValue(p.Effects, fn, a.skill.Attribute, param, 1000), 1150)
-									finalEqual(t, "other element boost", sphereSupportBoostedValue(p.Effects, fn, "NEUTRAL", param, 1000), 1000)
-								}
+							}
+							wantRate := 120 + 30*boolInt(job == 1 || job == 2)
+							for _, kind := range []string{"PHYSICS", "MAGIC"} {
+								_, rate := damageBoostTerms(p.Effects, a.skill.Attribute, kind, 9)
+								finalEqual(t, "team elemental damage", rate, wantRate)
+								_, unrelated := damageBoostTerms(p.Effects, "NEUTRAL", kind, 9)
+								finalEqual(t, "unrelated attribute", unrelated, 0)
 							}
 							before := p.MaxHP
 							for turn := 0; turn < 105; turn++ {
@@ -83,7 +76,7 @@ func TestSanqianPassiveHPAndLeaderCost(t *testing.T) {
 							}
 							finalEqual(t, "permanent HP neither repeats nor expires", p.MaxHP, before)
 							finalEqual(t, "no passive gauge", p.Burst, 0)
-							finalEqual(t, "effects count", len(p.Effects), 2+3*boolInt(i == 0 && slot == 1))
+							finalEqual(t, "effects count", len(p.Effects), 1+boolInt(job == 0 || job == 3)+3*boolInt(i == 0 && slot == 1))
 						}
 						cost := []int{9, 7, 9, 5}[job]
 						skill, _, err := e.handCardSkill(owner, owner.Deck[slot-1])
@@ -280,12 +273,20 @@ func TestSanqianBlessingCleansesFourTurns(t *testing.T) {
 		}
 		e.turnActions = []battleAction{a, {memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: "NEUTRAL"}}}
 		for turn := 0; turn < 4; turn++ {
+			hot := turn%2 == 0
+			for i := range e.enemies[:e.enemyCount] {
+				e.enemies[i].Trance.State = 1 + boolInt(hot)
+				e.enemies[i].Trance.Value = 800
+			}
 			for i := range e.players {
 				p := &e.players[i]
 				p.Effects = nil
 				p.Burst = 0
-				for n, fn := range []string{"COST_BLOCK", "CARD_SEAL", "CARD_TRAP_DAMAGE", "BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON", "DARKNESS"} {
+				for n, fn := range []string{"COST_BLOCK", "CARD_SEAL", "CARD_TRAP_DAMAGE", "BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON", "DARKNESS_APPOINT"} {
 					p.Effects = append(p.Effects, battleEffect{Function: fn, Kind: 2, Remaining: 5, Source: 5, RoleIndex: n + 1})
+				}
+				for _, param := range []string{"ATK", "INT"} {
+					p.Effects = append(p.Effects, battleEffect{Function: "ATK_BREAK_FIXED", Parameter: param, Delta: -100, Kind: 2, Remaining: 5, Source: 5})
 				}
 			}
 			if rows, err := e.executeBlessHolds("USER_ATTACK_END", 22); err != nil || finalHoldCount(rows) != 0 {
@@ -300,10 +301,14 @@ func TestSanqianBlessingCleansesFourTurns(t *testing.T) {
 			}
 			finalEqual(t, "one blessing per enemy phase", finalHoldCount(rows), 1)
 			for _, p := range e.players {
-				finalEqual(t, "blessing gauge", p.Burst, 30)
-				if len(p.Effects) != 1 || p.Effects[0].Function != "DARKNESS" {
-					t.Fatalf("wrong cleanse result: %+v", p.Effects)
+				finalEqual(t, "blessing gauge", p.Burst, 30*boolInt(!hot))
+				finalEqual(t, "remaining debuffs", len(p.Effects), 4)
+				for _, fn := range []string{"CARD_TRAP_DAMAGE", "BURN", "FREEZE", "BLEED"} {
+					mod2Effect(t, p.Effects, fn, "")
 				}
+			}
+			for _, enemy := range e.enemies[:e.enemyCount] {
+				finalEqual(t, "blessing heat", enemy.Trance.Value, 800-200*boolInt(hot))
 			}
 			e.turn++
 			e.tickBlessHolds()

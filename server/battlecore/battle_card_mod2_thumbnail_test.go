@@ -7,7 +7,7 @@ import (
 
 func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 	catalog := finalCatalog(t)
-	functions := []string{"ATTACK_AA", "ATTR_DEF_DOWN", "PARAM_LIMIT_BREAK_FIXED", "COVERING", "ATTR_CUT_ATTACK", "BURST_GAUGE_QUICK_UP", "WEAKNESS", "ATTACK_AA", "PARAM_LIMIT_BREAK_FIXED", "REGENERATE_FIXED", "ATK_UP_BY_SELF_PARAM", "BURST_GAUGE_QUICK_UP"}
+	functions := []string{"ATTACK_AA", "ATTR_DEF_DOWN", "PARAM_LIMIT_BREAK_FIXED", "COVERING", "ATTR_CUT_ATTACK", "BURST_GAUGE_QUICK_UP", "WEAKNESS", "ATTACK_AA", "PARAM_LIMIT_BREAK_FIXED", "REGENERATE_FIXED", "ATK_UP_BY_SELF_PARAM", "HEAL_FIXED"}
 	engine := &BattleEngine{}
 	// Zero source stats isolate the displayed point segment from battle bonuses.
 	player := &battlePlayer{MemberType: 1}
@@ -29,28 +29,30 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 							want = finalR(450000, level)
 						case 1:
 							want = finalR(240000, level)
-							if branch == 1 {
+							if branch&1 != 0 {
 								want *= 5
 							}
 						case 2:
-							want = finalR(50000, level) * (branch + 1)
+							want = finalR(50000, level) * (1 + 2*boolInt(branch == 1 || branch == 3))
 						case 3:
 							want = 90
 						case 4:
-							want = []int{10, 30, 50}[branch]
-						case 5, 11:
+							want = 30 + 20*(branch&1)
+						case 5:
 							want = 20
 						case 6:
 							want = 120
 						case 8:
-							want = finalR(50000, level) * (1 + (branch & 1) + ((branch >> 1) & 1))
+							want = finalR(50000, level) * (1 + 2*boolInt(branch == 1 || branch == 3))
 						case 9:
-							want = finalR(10000, level)
+							want = finalR(100000, level)
 							if branch%2 != 0 {
 								want *= 2
 							}
 						case 10:
 							want = 200 * level
+						case 11:
+							want = finalR(200000, level)
 						}
 						finalEqual(t, fmt.Sprintf("branch %d level %d thumbnail", branch, level), engine.cardDisplayPower(player, level, skill, roles), want)
 					}
@@ -72,7 +74,7 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 					case 9:
 						want = finalR(100000, level)
 					case 10:
-						want = finalR(30000, level)
+						want = finalR(100000, level)
 					}
 					finalEqual(t, fmt.Sprintf("CALL level %d thumbnail", level), engine.cardDisplayPower(player, level, call, roles), want)
 				}

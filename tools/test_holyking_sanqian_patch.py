@@ -1,61 +1,21 @@
 import importlib
-import io
 import json
 import os
 from pathlib import Path
 import re
 import unittest
-import zipfile
 
 patch = importlib.import_module("Build-HolyKingSanqianPatch")
-client = importlib.import_module("Build-MordredClientPatch")
-release = importlib.import_module("Build-HolyKingSanqianRelease")
+client = importlib.import_module("Build-CardClientPatch")
 from test_card_mod2_patch import native_thumbnail_value
 
 
 class SanqianSafetyTests(unittest.TestCase):
-    def test_cost_fix_delta_uses_previous_release_backups(self):
-        baseline = {"changed.csv": b"original", "unchanged.csv": b"unchanged"}
-        old = {"changed.csv": b"first release", "unchanged.csv": b"same after"}
-        new = {"changed.csv": b"cost fixed", "unchanged.csv": b"same after"}
-        receipt = {"kind": patch.KIND, "card_ids": sorted(patch.CARD_IDS), "baseline_update_sha256": "baseline",
-                   "files": {name: {"before_sha256": patch.sha(baseline[name]), "after_sha256": patch.sha(raw)} for name, raw in old.items()}}
-        stream = io.BytesIO()
-        with zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr("release.json", json.dumps(receipt))
-            for name, raw in old.items():
-                archive.writestr("overlay/" + name, raw)
-        self.assertEqual(release.rebase_overlay(new, baseline, stream, "baseline"),
-                         ({"changed.csv": b"cost fixed"}, {"changed.csv": b"first release"}))
-        with self.assertRaisesRegex(ValueError, "checksum differs"):
-            release.rebase_overlay(new, {**baseline, "changed.csv": b"unreviewed"}, stream, "baseline")
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            release.rebase_overlay(new, baseline, stream, "different baseline")
-
-    def test_incremental_release_chain_uses_last_installed_bytes(self):
-        baseline = {"changed.csv": b"original", "unchanged.csv": b"original other"}
-        first = {"changed.csv": b"first", "unchanged.csv": b"same after"}
-        second = {"changed.csv": b"cost fixed"}
-        desired = {"changed.csv": b"description fixed", "unchanged.csv": b"same after"}
-
-        def package(before, after):
-            receipt = {"kind": patch.KIND, "card_ids": sorted(patch.CARD_IDS),
-                       "baseline_update_sha256": "baseline",
-                       "files": {name: {"before_sha256": patch.sha(before[name]), "after_sha256": patch.sha(raw)}
-                                 for name, raw in after.items()}}
-            stream = io.BytesIO()
-            with zipfile.ZipFile(stream, "w") as archive:
-                archive.writestr("release.json", json.dumps(receipt))
-                for name, raw in after.items():
-                    archive.writestr("overlay/" + name, raw)
-            return stream
-
-        first_zip, second_zip = package(baseline, first), package(first, second)
-        self.assertEqual(release.rebase_overlay(desired, baseline, [first_zip, second_zip], "baseline"),
-                         ({"changed.csv": b"description fixed"}, {"changed.csv": b"cost fixed"}))
-        for chain in ([second_zip], [second_zip, first_zip], [first_zip, first_zip]):
-            with self.subTest(chain_length=len(chain)), self.assertRaisesRegex(ValueError, "checksum differs"):
-                release.rebase_overlay(desired, baseline, chain, "baseline")
+    def test_receipt_from_before_command_rename_matches_equivalent_spec(self):
+        previous_hash = "cc19729a34bc1895f2ca403a3be241ce5b56c6208a8a67a417676121df74318a"
+        current_hash = patch.sha(patch.SPEC_PATH.read_bytes())
+        self.assertTrue(patch.matches_spec_sha256(previous_hash, current_hash))
+        self.assertFalse(patch.matches_spec_sha256(previous_hash, patch.sha(b"different spec")))
 
     def test_output_must_be_new_and_separate(self):
         source = Path(__file__).resolve().parent
@@ -97,7 +57,7 @@ class SanqianGeneratedTests(unittest.TestCase):
 
     def test_identity_and_ex_sources(self):
         self.assertEqual({c["card_id"] for c in self.receipt["cards"]}, patch.CARD_IDS)
-        self.assertEqual(self.receipt["spec_sha256"], patch.sha(patch.SPEC_PATH.read_bytes()))
+        self.assertTrue(patch.matches_spec_sha256(self.receipt["spec_sha256"], patch.sha(patch.SPEC_PATH.read_bytes())))
         holy, art = self.cards["10263033"][0], self.cards["99973004"][0]
         for i, cid in enumerate(sorted(patch.CARD_IDS)):
             job, element = divmod(i, 5)

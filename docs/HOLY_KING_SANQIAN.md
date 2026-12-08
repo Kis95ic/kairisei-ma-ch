@@ -53,8 +53,8 @@
 
 ```powershell
 python tools/Build-HolyKingSanqianPatch.py --resource-set <完整圆桌基线> --output <新卡资源输出>
-python tools/Build-MordredClientPatch.py --server-dir <配套平台资源目录> --master-patch <新卡资源输出> --platform pc --output <PC输出>
-python tools/Build-MordredClientPatch.py --server-dir <配套平台资源目录> --master-patch <新卡资源输出> --platform android --output <Android输出>
+python tools/Build-CardClientPatch.py --server-dir <配套平台资源目录> --master-patch <新卡资源输出> --platform pc --output <PC输出>
+python tools/Build-CardClientPatch.py --server-dir <配套平台资源目录> --master-patch <新卡资源输出> --platform android --output <Android输出>
 ```
 
 追加卡牌、技能、独立被动、原生图鉴CSV及运行时模板／分组／图鉴／评分／出售分解映射；旧记录不改动。平台构建只接受相同基线，另允许最终圆桌已批准的“原始能量”→“能量”描述整理，不放行其他差异。

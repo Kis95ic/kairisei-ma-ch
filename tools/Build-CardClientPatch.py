@@ -110,8 +110,8 @@ def main():
     parser.add_argument("--server-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--platform", choices=("pc", "android"), default="pc")
-    parser.add_argument("--master-patch", type=Path,
-                        help="reviewed CardMod2 or Holy King Sanqian resource set; otherwise use the original Mordred workflow")
+    parser.add_argument("--master-patch", required=True, type=Path,
+                        help="reviewed CardMod2 or Holy King Sanqian resource set")
     args = parser.parse_args()
     server, output = args.server_dir.resolve(), args.output.resolve()
     require(not output.exists(), "Output must be a new directory")
@@ -134,29 +134,31 @@ def main():
     require(sha(catalog_bytes) == profile["catalog"]["sha256"], "Original catalog hash mismatch")
     catalog = gzip.decompress(catalog_bytes)
 
-    master_patch = args.master_patch.resolve() if args.master_patch else None
-    patch_receipt = None
-    holyking = False
-    if master_patch:
-        patch_receipt = json.loads((master_patch / "patch.json").read_text(encoding="utf-8"))
-        mod2 = importlib.import_module("Build-CardMod2Patch")
-        holyking = patch_receipt.get("schema") == 3 and patch_receipt.get("kind") == "holy-king-sanqian"
-        if holyking:
-            sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
-            require(patch_receipt.get("spec_sha256") == sha(sanqian.SPEC_PATH.read_bytes()) and
-                    patch_receipt.get("baseline_round_table_spec_sha256") == mod2.SPEC_SHA256,
-                    "Expected the reviewed Holy King Sanqian specification")
-            require({r["card_id"] for r in patch_receipt["cards"]} == sanqian.CARD_IDS,
-                    "Unexpected Holy King Sanqian card inventory")
-            require(all(98073000 <= i <= 98074999 for i in patch_receipt["new_ids"]), "Unexpected new ID range")
-        else:
-            require(patch_receipt.get("schema") == 2 and patch_receipt.get("spec_sha256") == mod2.SPEC_SHA256,
-                    "Expected the reviewed CardMod2 patch")
-            require({r["card_id"] for r in patch_receipt["cards"]} == mod2.CARD_IDS,
-                    "Unexpected CardMod2 card inventory")
-        require(not patch_receipt.get("deferred_card_ids"), "Incomplete final patch")
-    source_root = master_patch if master_patch else server / "resource-set"
-    source = source_root / "_local/control/server"
+    master_patch = args.master_patch.resolve()
+    patch_receipt = json.loads((master_patch / "patch.json").read_text(encoding="utf-8"))
+    mod2 = importlib.import_module("Build-CardMod2Patch")
+    holyking = patch_receipt.get("schema") == 3 and patch_receipt.get("kind") == "holy-king-sanqian"
+    if holyking:
+        sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
+        require(sanqian.matches_spec_sha256(patch_receipt.get("spec_sha256"), sha(sanqian.SPEC_PATH.read_bytes())) and
+                patch_receipt.get("baseline_round_table_spec_sha256") == mod2.SPEC_SHA256,
+                "Expected the reviewed Holy King Sanqian specification")
+        require({r["card_id"] for r in patch_receipt["cards"]} == sanqian.CARD_IDS,
+                "Unexpected Holy King Sanqian card inventory")
+        require(all(98073000 <= i <= 98074999 for i in patch_receipt["new_ids"]), "Unexpected new ID range")
+        card_ids = sanqian.CARD_IDS
+        preserved_card_ids = mod2.CARD_IDS
+        scope = f"{args.platform} append-only resources for 20 Holy King Sanqian cards"
+    else:
+        require(patch_receipt.get("schema") == 2 and patch_receipt.get("spec_sha256") == mod2.SPEC_SHA256,
+                "Expected the reviewed CardMod2 patch")
+        require({r["card_id"] for r in patch_receipt["cards"]} == mod2.CARD_IDS,
+                "Unexpected CardMod2 card inventory")
+        card_ids = mod2.CARD_IDS
+        preserved_card_ids = []
+        scope = f"{args.platform} resources for all 60 final CardMod2 cards"
+    require(not patch_receipt.get("deferred_card_ids"), "Incomplete final patch")
+    source = master_patch / "_local/control/server"
     table_folders = {
         "card.csv": "cn602-card-master",
         "skill_player.csv": "cn602-battle-master",
@@ -171,22 +173,20 @@ def main():
     for name, folder in table_folders.items():
         path = source / folder / name
         raw = path.read_bytes()
-        relative = path.relative_to(source_root).as_posix()
-        if patch_receipt:
-            require(sha(raw) == patch_receipt["files"][relative]["after_sha256"], f"Patch checksum mismatch: {name}")
-            backup = master_patch / "backup" / relative
-            require(sha(backup.read_bytes()) == patch_receipt["files"][relative]["before_sha256"], f"Backup checksum mismatch: {name}")
+        relative = path.relative_to(master_patch).as_posix()
+        require(sha(raw) == patch_receipt["files"][relative]["after_sha256"], f"Patch checksum mismatch: {name}")
+        backup = master_patch / "backup" / relative
+        require(sha(backup.read_bytes()) == patch_receipt["files"][relative]["before_sha256"], f"Backup checksum mismatch: {name}")
         source_pins["resource-set/" + relative] = sha(raw)
         source_rows[name] = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
     card = [r for r in source_rows["card.csv"] if r and r[0] == "10219001"]
-    require(len(card) == 1 and (card[0][39], card[0][46]) ==
-            (("93000000", "93000050") if patch_receipt else ("91021900", "91021908")),
-            "Install the matching server CSV patch first")
+    require(len(card) == 1 and (card[0][39], card[0][46]) == ("93000000", "93000050"),
+            "Expected the matching 60-card master tables")
 
     env = UnityPy.load(original)
     before = {o.path_id: sha(o.get_raw_data()) for o in env.objects}
     changed, expected = {}, {}
-    new_ids = {str(i) for i in (patch_receipt["new_ids"] if patch_receipt else range(91021900, 91021909))}
+    new_ids = {str(i) for i in patch_receipt["new_ids"]}
     for obj in env.objects:
         if obj.type.name != "TextAsset":
             continue
@@ -207,31 +207,14 @@ def main():
             updated = append_holyking_table(name, raw, (master_patch / "backup" / relative).read_bytes(),
                                             (master_patch / relative).read_bytes(), new_ids)
         elif name == "card.csv":
-            if patch_receipt:
-                backup_rows = mod2.read_rows((master_patch / "backup/_local/control/server/cn602-card-master/card.csv").read_bytes())
-                originals = {card_id: mod2.unique_row(old_rows, card_id) for card_id in mod2.CARD_IDS}
-                replacements = {}
-                for card_id, original_card in originals.items():
-                    baseline_card = mod2.unique_row(backup_rows, card_id)
-                    normalized = original_card.copy()
-                    if card_id == 10219001 and (normalized[39], normalized[46]) == ("91021900", "91021908"):
-                        normalized[39], normalized[46] = baseline_card[39], baseline_card[46]
-                    require(normalized == baseline_card, f"Unreviewed client card difference: {card_id}")
-                    replacements[card_id] = mod2.unique_row(source_rows[name], card_id)
-                updated = mod2.replace_cards(raw, replacements, originals)
-            else:
-                matches = [r for r in old_rows if r and r[0] == "10219001"]
-                require(len(matches) == 1 and matches[0][39] == "11106962"
-                        and matches[0][46] == "63000760", "Unexpected original card")
-                lines = raw.splitlines(keepends=True)
-                indices = [i for i, line in enumerate(lines) if line.startswith(b"10219001,")]
-                require(len(indices) == 1, "Card must occupy a single CSV record")
-                replacement = matches[0].copy()
-                replacement[39], replacement[46] = "91021900", "91021908"
-                index = indices[0]
-                ending = b"\r\n" if lines[index].endswith(b"\r\n") else b"\n"
-                lines[index] = encode_rows([replacement], encoding).rstrip(b"\n") + ending
-                updated = b"".join(lines)
+            backup_rows = mod2.read_rows((master_patch / "backup/_local/control/server/cn602-card-master/card.csv").read_bytes())
+            originals = {card_id: mod2.unique_row(old_rows, card_id) for card_id in mod2.CARD_IDS}
+            replacements = {}
+            for card_id, original_card in originals.items():
+                baseline_card = mod2.unique_row(backup_rows, card_id)
+                require(original_card == baseline_card, f"Unreviewed client card difference: {card_id}")
+                replacements[card_id] = mod2.unique_row(source_rows[name], card_id)
+            updated = mod2.replace_cards(raw, replacements, originals)
         else:
             additions = [r for r in source_rows[name] if r and r[0] in new_ids]
             require(additions, f"No patch rows in {name}")
@@ -283,8 +266,10 @@ def main():
         f"platform/{args.platform}/delivery.json": (json.dumps(profile, ensure_ascii=False, indent=2) + "\n").encode(),
     }
     receipt = {
-        "card_id": 10219001,
-        "scope": f"{args.platform} download resources; preserves the existing server skill definitions",
+        "card_ids": sorted(card_ids),
+        "preserved_card_ids": sorted(preserved_card_ids),
+        "spec_sha256": patch_receipt["spec_sha256"],
+        "scope": scope,
         "old_content_id": old_profile["content_id"],
         "content_id": profile["content_id"],
         "source_master_sha256": source_pins,
@@ -294,14 +279,6 @@ def main():
         "known_limit": "Schema and resource checks do not replace in-game display and battle verification.",
         "files": {},
     }
-    if patch_receipt:
-        del receipt["card_id"]
-        receipt.update(card_ids=sorted(mod2.CARD_IDS), preserved_card_ids=[],
-                       spec_sha256=patch_receipt["spec_sha256"],
-                       scope=f"{args.platform} resources for all 60 final CardMod2 cards")
-        if holyking:
-            receipt.update(card_ids=sorted(sanqian.CARD_IDS), preserved_card_ids=sorted(mod2.CARD_IDS),
-                           scope=f"{args.platform} append-only resources for 20 Holy King Sanqian cards")
     for relative, data in files.items():
         old = (server / relative).read_bytes()
         target = output / "overlay" / relative

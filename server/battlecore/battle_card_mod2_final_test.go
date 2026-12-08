@@ -62,13 +62,13 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							case 0:
 								ratePhys, rateMagic = 150, 150
 								if strong {
-									al += 80000
-									ml += 80000
+									al += 120000
+									ml += 120000
 								}
 							case 1:
 								if own || strong {
-									al += 80000
-									ml += 80000
+									al += 120000
+									ml += 120000
 								}
 								if strong {
 									ratePhys, rateMagic = 150, 150
@@ -87,7 +87,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								rate := 1000
 								if strong {
 									rate = 1200
-									al += 160000
+									ratePhys, rateMagic = 150, 150
 								} else if own {
 									rate = 1090
 								}
@@ -131,35 +131,18 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								}
 							case 6:
 								rate := 1000
-								wantResistance := 0
 								if strong {
-									rate, wantResistance = 1200, 1000
+									rate = 1200
 								} else if own {
 									rate = 1060
-									wantResistance = 500
 								}
-								resistance := 0
-								for _, effect := range p.Effects {
-									if effect.Function == "ATTR_DEF_DOWN_BOOST" {
-										resistance += effect.Rate
-										if effect.Attribute != a.skill.Attribute {
-											t.Fatal("wrong resistance boost element")
-										}
-									}
-								}
-								finalEqual(t, "resistance boost", resistance, wantResistance)
 								for _, param := range []string{"ATK", "INT"} {
 									finalEqual(t, "ATK debuff boost", sphereSupportBoostedValue(p.Effects, "ATK_BREAK_BOOST", a.skill.Attribute, param, 1000), rate)
 								}
 							case 7:
 								ratePhys, rateMagic = 150, 150
-								if strong {
-									al += 80000
-									ml += 80000
-								} else {
-									mag += 50000
-									ml += 25000
-								}
+								al += 120000
+								ml += 120000
 								finalEqual(t, "INT boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "INT", 1000), 1000+200*boolInt(own || strong))
 								finalEqual(t, "ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "ATK", 1000), 1000)
 							case 8:
@@ -167,7 +150,6 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								if strong {
 									ratePhys, rateMagic = 150, 150
 									hp += 12000
-									finalEqual(t, "resistance boost", mod2Effect(t, p.Effects, "ATTR_DEF_DOWN_BOOST", "").Rate, 1000)
 								}
 							case 9:
 								if strong {
@@ -177,8 +159,8 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							case 10:
 								ratePhys, rateMagic = 150, 150
 								if strong {
-									al += 80000
-									ml += 80000
+									al += 120000
+									ml += 120000
 								}
 								for _, param := range []string{"ATK", "INT"} {
 									finalEqual(t, "team ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1000+200*boolInt(strong))
@@ -194,6 +176,17 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									finalEqual(t, "ATK debuff cut", parameterDebuffValue(p.Effects, "ATK_BREAK_FIXED", param, 1000, 0, 0), debuff)
 								}
 							}
+							resistBoosts := 0
+							for _, effect := range p.Effects {
+								if effect.Function == "ATTR_DEF_DOWN_BOOST" {
+									resistBoosts++
+									finalEqual(t, "resistance boost", effect.Rate, 1000)
+									if effect.Attribute != a.skill.Attribute {
+										t.Fatal("wrong resistance boost element")
+									}
+								}
+							}
+							finalEqual(t, "resistance boost count", resistBoosts, boolInt(strong && (family == 7 || family == 8)))
 							if family == 2 || family == 4 || family == 8 {
 								fn, params := "ATK_UP_BOOST", []string{"ATK", "INT"}
 								if family == 4 {
@@ -257,7 +250,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									if (family == 0 || family == 5 || family == 6 || family == 9) && cost >= 4 {
 										want--
 									}
-									if (family == 0 || family == 5 || family == 7 || family == 9) && cost >= 9 && strong {
+									if cost >= 9 && (family == 5 || family == 6 || family == 9 || family == 0 && strong) {
 										want -= 2
 									}
 									finalEqual(t, "cost gate", e.effectiveCardCost(owner, 10, cost), max(0, want))
@@ -495,7 +488,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 }
 
 var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5}, {2, 5, 5, 5, 5}}
-var finalPassiveSlots = [][]int{{2, 5}, {2, 5}, {3, 5}, {3, 5}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 5}, {2, 5}, {1, 5}, {3, 5}}
+var finalPassiveSlots = [][]int{{2, 5}, {2, 5}, {3, 5}, {3, 5}, {4, 5}, {3, 5}, {5, 5}, {4, 5}, {3, 5}, {3, 5}, {1, 5}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 var finalDots = []string{"BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON"}
 

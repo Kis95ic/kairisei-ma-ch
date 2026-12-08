@@ -53,15 +53,11 @@ func TestSanqianPassiveHPAndLeaderCost(t *testing.T) {
 									t.Fatal("new passive must not guarantee initial draw")
 								}
 							}
-							if job == 0 || job == 3 {
-								finalEqual(t, "party fixed HP", p.MaxHP, 112000)
-								finalEqual(t, "native HP increment once", p.HP, 22000)
-								hp := mod2Effect(t, p.Effects, "ATK_UP_FIXED", "MAX_HP")
-								finalEqual(t, "persistent HP list", hp.ListType, 1)
-								finalEqual(t, "HP delta", hp.Delta, 12000)
-							} else {
-								finalEqual(t, "no unrequested HP", p.MaxHP, 100000)
-							}
+							finalEqual(t, "party fixed HP", p.MaxHP, 112000)
+							finalEqual(t, "native HP increment once", p.HP, 22000)
+							hp := mod2Effect(t, p.Effects, "ATK_UP_FIXED", "MAX_HP")
+							finalEqual(t, "persistent HP list", hp.ListType, 1)
+							finalEqual(t, "HP delta", hp.Delta, 12000)
 							for _, kind := range []string{"PHYSICS", "MAGIC"} {
 								_, rate := damageBoostTerms(p.Effects, a.skill.Attribute, kind, 9)
 								finalEqual(t, "team elemental damage", rate, 150)
@@ -75,7 +71,7 @@ func TestSanqianPassiveHPAndLeaderCost(t *testing.T) {
 							}
 							finalEqual(t, "permanent HP neither repeats nor expires", p.MaxHP, before)
 							finalEqual(t, "no passive gauge", p.Burst, 0)
-							finalEqual(t, "effects count", len(p.Effects), 1+boolInt(job == 0 || job == 3)+3*boolInt(i == 0 && slot == 1))
+							finalEqual(t, "effects count", len(p.Effects), 2+3*boolInt(i == 0 && slot == 1))
 						}
 						cost := []int{9, 7, 9, 5}[job]
 						skill, _, err := e.handCardSkill(owner, owner.Deck[slot-1])
@@ -131,7 +127,7 @@ func TestSanqianNormalAndAwakenedCosts(t *testing.T) {
 
 func TestSanqianHPStacksWithExistingPassive(t *testing.T) {
 	catalog := sanqianCatalog(t)
-	for _, id := range []int{99873001, 99873016} {
+	for _, id := range []int{99873001, 99873006, 99873011, 99873016} {
 		job := (id - 99873001) / 5
 		e, _ := finalEngine(catalog, job*3, id, 80)
 		if _, err := e.executeMainCardPassives(&e.players[0]); err != nil {

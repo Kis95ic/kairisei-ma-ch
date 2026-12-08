@@ -410,10 +410,11 @@ class GeneratedPatchTests(unittest.TestCase):
                         self.assertFalse(any(r[8]=="ATK_UP_FIXED" for r in selected))
                     if family in (6,9):
                         self.assertEqual(sum(r[8]=="BEGINNING_DRAW" for r in selected),1)
-            if family in (0,5,7,9):
+            if family in (0,5,6,7,9):
                 for branch in (s for s in passives if s[0]==str(item["passive_id"])):
                     extra=[r for r in roles if r[0]==branch[49] and r[8]=="NEED_COST_DOWN" and r[21]=="2"]
-                    expected=[["99","2","ALL","NULL","NULL","0","9","0","0"]] if branch[48]=="1" else []
+                    has_extra=family in (5,6,9) or (family==0 and branch[48]=="1")
+                    expected=[["99","2","ALL","NULL","NULL","0","9","0","0"]] if has_extra else []
                     self.assertEqual([r[20:29] for r in extra],expected)
                     self.assertTrue(all(r[9]=="SELF" for r in extra))
             if family in (0,7):

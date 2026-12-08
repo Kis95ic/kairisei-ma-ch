@@ -189,7 +189,8 @@ class SanqianGeneratedTests(unittest.TestCase):
             if i // 5 == 0:
                 self.assertNotIn("ENCHANT", {r[8] for s in active for r in self.roles[s[49]]})
             passive = self.passives[card[46]]
-            self.assertEqual([len(self.passive_roles[s[49]]) for s in passive], [2, 5] if job in (0, 3) else [1, 4])
+            self.assertEqual(self.receipt["cards"][i]["passive_slots"], [2, 5])
+            self.assertEqual([len(self.passive_roles[s[49]]) for s in passive], [2, 5])
             self.assertEqual(passive[1][36:38], ["OWNER_CARD_DECK_INDEX", "1"])
             for s in passive:
                 roles = self.passive_roles[s[49]]
@@ -197,11 +198,10 @@ class SanqianGeneratedTests(unittest.TestCase):
                 self.assertEqual(roles[0][8:10], ["DAMAGE_BOOST", "FRIEND_ALL"])
                 self.assertEqual(roles[0][20:27], ["99", "150", "0", "0", "0",
                                                  patch.mod2.ATTRIBUTES[i % 5], "ALL"])
-                if i // 5 in (0, 3):
-                    hp = roles[1]
-                    self.assertEqual((hp[8], hp[9], hp[21]), ("ATK_UP_FIXED", "FRIEND_ALL", "MAX_HP"))
-                    for level in (1, 40, 80):
-                        self.assertEqual(native_thumbnail_value(hp, 1, level), 12000)
+                hp = roles[1]
+                self.assertEqual((hp[8], hp[9], hp[21]), ("ATK_UP_FIXED", "FRIEND_ALL", "MAX_HP"))
+                for level in (1, 40, 80):
+                    self.assertEqual(native_thumbnail_value(hp, 1, level), 12000)
 
     def test_attack_coefficients_and_removed_base_magic(self):
         for index,cid in enumerate(sorted(patch.CARD_IDS)):
@@ -250,8 +250,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             for text in (description, self.passives[card[46]][0][3]):
                 for forbidden in ("基础档", "强化档", "槽位", "初始抽牌", "原始能量"):
                     self.assertNotIn(forbidden, text)
-            if i // 5 in (0, 3):
-                self.assertIn("最大HP提升12000", self.passives[card[46]][0][3])
+            self.assertIn("己方全员/提升12000点血量上限", self.passives[card[46]][0][3].split("<br>"))
             if i // 5 == 3:
                 call, hot = self.skills[card[44]]
                 self.assertEqual(call[28:36], ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""])

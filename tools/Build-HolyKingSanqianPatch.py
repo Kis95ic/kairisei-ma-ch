@@ -63,13 +63,11 @@ def texts(job, element, guard, cure_name):
     if call:
         active += "\n━━祝福━━\n【祝福对象/2枚以上/敌方行动后发动】\n" + call.replace("{1}", "{101}")
     ex = f"己方全员/提升15%{element}属性的物理＆魔法伤害"
-    passive = "《常驻发动》\n"
-    if job in (0, 3):
-        passive += "己方全员/最大HP提升12000\n"
-    passive += ("追加EX技能:\n" + ex + "\n【本卡牌编为队长时】\n"
-                "自身/[卡牌系列:圣王型]卡牌的能量减少1\n"
-                "自身/[卡牌系列:圆桌骑士]卡牌的能量减少1\n"
-                "自身/[能量5]以上的卡牌能量减少2")
+    passive = (f"《常驻发动》\n己方全员/提升{mod2.PASSIVE_HP}点血量上限\n"
+               f"追加EX技能:\n{ex}\n【本卡牌编为队长时】\n"
+               "自身/[卡牌系列:圣王型]卡牌的能量减少1\n"
+               "自身/[卡牌系列:圆桌骑士]卡牌的能量减少1\n"
+               "自身/[能量5]以上的卡牌能量减少2")
     return tuple(text.replace("\n", "<br>") for text in (active, passive, call))
 
 
@@ -174,9 +172,8 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
         emit(rows, effects, a, active_id, active_id + 2, 0, payload, [("RANDOM", 0)], "", visual, 1)
 
     for leader in (False, True):
-        payload = [r("DAMAGE_BOOST", "FRIEND_ALL", 99, 150, 0, 0, 0, attribute, "ALL", 0, 0)]
-        if job in (0, 3):
-            payload.append(fixed("ATK_UP_FIXED", "MAX_HP", 12000, turns=99, grow=False))
+        payload = [r("DAMAGE_BOOST", "FRIEND_ALL", 99, 150, 0, 0, 0, attribute, "ALL", 0, 0),
+                   fixed("ATK_UP_FIXED", "MAX_HP", mod2.PASSIVE_HP, turns=99, grow=False)]
         if leader:
             payload += [r("NEED_COST_DOWN", "SELF", 99, 1, "ALL", "NULL", "NULL", tag, 0, 0, 0)
                         for tag in (mod2.HOLY_KING_TAG, mod2.ROUND_TABLE_TAG)]
@@ -278,7 +275,7 @@ def build(source, output):
                                  "ex_skill_id": int(ref[43]),
                                  "active_slots": [sum(effect[0] == branch[49] for effect in program[1])
                                                   for branch in program[0] if branch[0] == program[0][0][0]],
-                                 "passive_slots": [2, 5] if job in (0, 3) else [1, 4]})
+                                 "passive_slots": [2, 5]})
     new_ids = {r[0] for name in mod2.TABLES[1:] for r in additions[name]}
     old_ids = {r[0] for name in mod2.TABLES[1:] for r in tables[name] if r}
     require(not new_ids & old_ids, "New skill or role ID collision")

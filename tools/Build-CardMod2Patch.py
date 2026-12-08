@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="b3228a5062a5cb3a5595d3a23704ea0754f52ad0f3bc71d7f3e9ab947801563a"
+SPEC_SHA256="114d912d89b2d94276bb524645fed78e8af66ea958efdab85574b661cf951010"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -15,9 +15,9 @@ FAMILIES=(("莫德雷德",10219001),("兰斯洛特",10219021),("高文",11001205
 CARD_IDS={start+n for _,start in FAMILIES for n in range(5)}
 TABLES=("card.csv","skill_player.csv","skill_role_player.csv","support_skill.csv","support_skill_role.csv")
 EXPECTED_SLOTS=((4,5,4,5),(4,5,4,5),(5,5,5,5,5),(5,5,5),(5,5,5,5),(5,5),(5,5,5,5,5),(4,5,4,5),(5,5,5,5,5),(5,5),(5,),(2,5,5,5,5))
-PASSIVE_SLOTS=((2,5),(2,5),(3,5),(3,5),(4,5),(2,5),(5,5),(4,5),(3,5),(2,5),(1,5),(3,5))
+PASSIVE_SLOTS=((2,5),(2,5),(3,5),(3,5),(4,5),(3,5),(5,5),(4,5),(3,5),(3,5),(1,5),(3,5))
 PASSIVE_HP=12000
-PASSIVE_DAMAGE_LIMIT=80000
+PASSIVE_DAMAGE_LIMIT=120000
 COSTS=(9,5,5,5,5,5,5,9,5,5,5,5)
 DISPLAY_CALL_FAMILIES=(1,5,9,10)
 # CSV column 4 selects a tooltip parameter; column 5 selects the battle producer.
@@ -294,34 +294,29 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             effects=[r("BEGINNING_DRAW","SELF")]+[boost("DEF_UP_BOOST",target,20 if strong else 9,x) for x in ("DEF","MDEF")]
             if strong:
                 effects += [r("DAMAGE_CUT2","FRIEND_ALL",99,0,0,100,0,guard,"ALL",0,0),
-                            fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","ATK",2*PASSIVE_DAMAGE_LIMIT)]
+                            damage("FRIEND_ALL",15)]
         elif family==4:
             effects=pair("DEF_UP_FIXED","FRIEND_ALL",("DEF","MDEF"),30000 if strong else 15000)
             effects += [boost("DEF_UP_BOOST","FRIEND_ALL",20 if strong else 10,x) for x in ("DEF","MDEF")]
             if strong: effects.append(r("GUTS","FRIEND_ALL",99,1,30))
         elif family==5:
-            effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "PHYSICS"),cost_discount(4,1)]
+            effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "PHYSICS"),cost_discount(4,1),cost_discount(9,2)]
             if strong:
-                effects += [cost_discount(9,2)]+[r("GUARD_BREAK_CUT","FRIEND_ALL",99,0,0,150,0,x) for x in ("DEF","MDEF")]
+                effects += [r("GUARD_BREAK_CUT","FRIEND_ALL",99,0,0,150,0,x) for x in ("DEF","MDEF")]
         elif family==6:
-            effects=[r("BEGINNING_DRAW","SELF"),boost("ATTR_DEF_DOWN_BOOST",target,100 if strong else 50)]
+            effects=[r("BEGINNING_DRAW","SELF"),cost_discount(4,1),cost_discount(9,2)]
             effects += [boost("ATK_BREAK_BOOST",target,20 if strong else 6,x) for x in ("ATK","INT")]
-            effects.append(cost_discount(4,1))
         elif family==7:
+            effects=[*team_damage_limits,damage("FRIEND_ALL",15),boost("ATK_UP_BOOST",target,20,"INT")]
             if strong:
-                effects=team_damage_limits.copy()
-            else:
-                effects=[fixed("ATK_UP_FIXED","FRIEND_ALL","INT",50000),
-                         fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",25000)]
-            effects += [damage("FRIEND_ALL",15),boost("ATK_UP_BOOST",target,20,"INT")]
-            if strong: effects.append(cost_discount(9,2))
+                effects.append(boost("ATTR_DEF_DOWN_BOOST","FRIEND_ALL",100))
         elif family==8:
             effects=[damage("FRIEND_ALL",15 if strong else 10,"ALL" if strong else "MAGIC")]
             effects += [boost("ATK_BREAK_BOOST","FRIEND_ALL",20 if strong else 10,x) for x in ("ATK","INT")]
             if strong: effects += [boost("ATTR_DEF_DOWN_BOOST","FRIEND_ALL",100),hp_bonus]
         elif family==9:
-            effects=[r("BEGINNING_DRAW","SELF"),cost_discount(4,1)]
-            if strong: effects += [cost_discount(9,2),damage("FRIEND_ALL",15),hp_bonus]
+            effects=[r("BEGINNING_DRAW","SELF"),cost_discount(4,1),cost_discount(9,2)]
+            if strong: effects += [hp_bonus,damage("FRIEND_ALL",15)]
         elif family==10:
             effects=[damage("FRIEND_ALL",15)]
             if strong:

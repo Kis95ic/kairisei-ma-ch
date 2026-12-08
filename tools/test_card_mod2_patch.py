@@ -266,13 +266,13 @@ class GeneratedPatchTests(unittest.TestCase):
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",21,3,(510,40405,50000)),
             ("PER_SUCCESS","COVERING",1,1,(90,90,90)),
             ("PER_SUCCESS","ATTR_CUT_ATTACK",1,1,(30,30,30)),
-            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",1,1,(20,20,20)),
+            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",1,1,(30,30,30)),
             ("PER_SUCCESS","WEAKNESS",1,1,(120,120,120)),
             ("ATTACK","ATTACK_AA",21,3,(4590,363645,450000)),
             ("PARAM_UP","PARAM_LIMIT_BREAK_FIXED",1,1,(510,40405,50000)),
             ("REGENERATE","REGENERATE_FIXED",1,1,(1020,80810,100000)),
             ("PARAM_UP","ATK_UP_BY_SELF_PARAM",2,1,(200,16000,19800)),
-            ("PER_SUCCESS","HEAL_FIXED",1,1,(2040,161620,200000)),
+            ("PER_SUCCESS","BURST_GAUGE_QUICK_UP",11,2,(30,30,30)),
         ]
         calls={
             1:("ATTACK","ATTACK_AA",(1020,80810,100000)),
@@ -288,6 +288,8 @@ class GeneratedPatchTests(unittest.TestCase):
             kind,function,index,role_no,values=expected[family]
             self.assertEqual((first[7],int(first[4]),int(first[5])),(kind,index,role_no))
             self.assertEqual(first[36:48],[""]*12,"Deck preview must start with the unconditional branch")
+            if family==11:
+                self.assertEqual(first[3].partition("<br>")[0],"己方全员/圣剑解放增加30%")
             role_index,slot=divmod(index,10)
             primary=roles[first[49]][role_index]
             self.assertEqual(primary[8],function)
@@ -319,7 +321,7 @@ class GeneratedPatchTests(unittest.TestCase):
                 self.assertNotIn("OWNER_CARD_DECK_INDEX",branch[36:48])
                 selected=[r for r in roles if r[0]==branch[49]]
                 self.assertNotIn("NEED_COST_DOWN",{r[8] for r in selected})
-                self.assertEqual(len(selected),{2:(3,4),4:(4,5),8:(3,4),11:(3,5)}[family][strong])
+                self.assertEqual(len(selected),5 if strong else {2:3,4:4,8:3,11:3}[family])
                 if family==11:
                     damage=[r for r in selected if r[8]=="DAMAGE_BOOST"]
                     self.assertEqual(len(damage),1)
@@ -408,11 +410,13 @@ class GeneratedPatchTests(unittest.TestCase):
                         self.assertFalse(any(r[8]=="ATK_UP_FIXED" for r in selected))
                     if family in (6,9):
                         self.assertEqual(sum(r[8]=="BEGINNING_DRAW" for r in selected),1)
+            if family in (0,5,7,9):
+                for branch in (s for s in passives if s[0]==str(item["passive_id"])):
+                    extra=[r for r in roles if r[0]==branch[49] and r[8]=="NEED_COST_DOWN" and r[21]=="2"]
+                    expected=[["99","2","ALL","NULL","NULL","0","9","0","0"]] if branch[48]=="1" else []
+                    self.assertEqual([r[20:29] for r in extra],expected)
+                    self.assertTrue(all(r[9]=="SELF" for r in extra))
             if family in (0,7):
-                strong=next(s for s in passives if s[0]==str(item["passive_id"]) and s[48]=="1")
-                extra=next(r for r in roles if r[0]==strong[49] and r[8]=="NEED_COST_DOWN" and r[21]=="2")
-                self.assertEqual(extra[9],"SELF")
-                self.assertEqual(extra[20:29],["99","2","ALL","NULL","NULL","0","9","0","0"])
                 branches=[s for s in skills if s[0]==str(item["skill_id"])]
                 self.assertEqual(len(branches),4)
                 for mask,branch in enumerate(branches):

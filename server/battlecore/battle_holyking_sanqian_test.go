@@ -137,9 +137,9 @@ func TestSanqianHPStacksWithExistingPassive(t *testing.T) {
 		if _, err := e.executeMainCardPassives(&e.players[0]); err != nil {
 			t.Fatal(err)
 		}
-		// Percival's existing main passive grants the same fixed party HP bonus.
+		// Pellias grants the same fixed party HP bonus.
 		e.players[1].ArthurType = 4
-		e.players[1].Deck[0] = BattleCard{CardID: 10219036, CardType: 1, Level: 99}
+		e.players[1].Deck[0] = BattleCard{CardID: 11001220, CardType: 1, Level: 99}
 		if _, err := e.executeMainCardPassives(&e.players[1]); err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +265,8 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 
 func TestSanqianBlessingCleansesFourTurns(t *testing.T) {
 	catalog := sanqianCatalog(t)
-	for element := 0; element < 5; element++ {
+	dots := []string{"BLEED", "BURN", "FREEZE", "POISON", "ELECTRIC"}
+	for element, cured := range dots {
 		e, a := finalEngine(catalog, 9, 99873016+element, 80)
 		if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 			t.Fatal(err)
@@ -301,9 +302,12 @@ func TestSanqianBlessingCleansesFourTurns(t *testing.T) {
 			finalEqual(t, "one blessing per enemy phase", finalHoldCount(rows), 1)
 			for _, p := range e.players {
 				finalEqual(t, "blessing gauge", p.Burst, 30*boolInt(!hot))
-				finalEqual(t, "remaining debuffs", len(p.Effects), 4)
-				for _, fn := range []string{"CARD_TRAP_DAMAGE", "BURN", "FREEZE", "BLEED"} {
-					mod2Effect(t, p.Effects, fn, "")
+				finalEqual(t, "remaining debuffs", len(p.Effects), 5)
+				mod2Effect(t, p.Effects, "CARD_TRAP_DAMAGE", "")
+				for _, dot := range dots {
+					if dot != cured {
+						mod2Effect(t, p.Effects, dot, "")
+					}
 				}
 			}
 			for _, enemy := range e.enemies[:e.enemyCount] {

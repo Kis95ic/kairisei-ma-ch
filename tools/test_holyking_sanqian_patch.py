@@ -257,9 +257,18 @@ class SanqianGeneratedTests(unittest.TestCase):
                 self.assertEqual(call[28:36], ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""])
                 self.assertEqual(hot[36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
                 self.assertEqual(self.roles[hot[49]][0][20:23], ["TRANCE", "20", "0"])
-                self.assertEqual([r[22:24] for r in self.roles[call[49]][1:]],
-                                 [["COST_BLOCK", "CARD_SEAL"], ["DARKNESS", "NULL"],
-                                  ["ELECTRIC", "POISON"], ["ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"]])
+                cure_function, cure_name = (
+                    ("BLEED", "烈风"), ("BURN", "燃烧"), ("FREEZE", "冰冻"),
+                    ("POISON", "中毒"), ("ELECTRIC", "感电"),
+                )[i % 5]
+                for branch in (call, hot, branches[2]):
+                    roles = self.roles[branch[49]]
+                    self.assertEqual(len(roles), 5)
+                    self.assertEqual([r[22:24] for r in roles[1:]],
+                                     [["COST_BLOCK", "CARD_SEAL"], ["DARKNESS", "NULL"],
+                                      [cure_function, "NULL"], ["ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"]])
+                for text in (description, call[3]):
+                    self.assertIn(f"己方全员/解除黑暗、{cure_name}", text.split("<br>"))
                 self.assertIn("【祝福对象/2枚以上/敌方行动后发动】", description)
                 self.assertEqual(branches[2][36:38], ["RANDOM", "0"])
 

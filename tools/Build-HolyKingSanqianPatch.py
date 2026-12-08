@@ -18,6 +18,13 @@ COSTS = (9, 7, 9, 5)
 MAX_LEVEL = 80
 TABLE_FOLDERS = {"card.csv": "cn602-card-master", "card_collection.csv": "cn602-card-master",
                  **{name: "cn602-battle-master" for name in mod2.TABLES[1:]}}
+CURE_DOTS = {
+    "FIRE": ("BLEED", "烈风"),
+    "ICE": ("BURN", "燃烧"),
+    "WIND": ("FREEZE", "冰冻"),
+    "LIGHT": ("POISON", "中毒"),
+    "DARK": ("ELECTRIC", "感电"),
+}
 
 
 def grouped(rows):
@@ -28,7 +35,7 @@ def grouped(rows):
     return result
 
 
-def texts(job, element, guard):
+def texts(job, element, guard, cure_name):
     gate = f"【自身/{element}/2枚以上】\n且【4连携】"
     active = (
         f"敌单体/物理/{{21}}点{element}属性伤害\n物理攻击力2000%的4次攻击\n"
@@ -52,7 +59,7 @@ def texts(job, element, guard):
     call = ("己方全员/圣剑解放增加{1}%\n"
             "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
             "己方全员/解除能量回合封印、卡牌封印\n"
-            "己方全员/解除黑暗、感电、中毒\n己方全员/解除物理＆魔法伤害降低") if job == 3 else ""
+            f"己方全员/解除黑暗、{cure_name}\n己方全员/解除物理＆魔法伤害降低") if job == 3 else ""
     if call:
         active += "\n━━祝福━━\n【祝福对象/2枚以上/敌方行动后发动】\n" + call.replace("{1}", "{101}")
     ex = f"己方全员/提升15%{element}属性的物理＆魔法伤害"
@@ -71,7 +78,9 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
     active_id = 98073000 + index * 100
     passive_id, call_id = active_id + 50, active_id + 20 if job == 3 else 0
     attribute, guard = mod2.ATTRIBUTES[element], mod2.GUARDS[element]
-    active_text, passive_text, call_text = texts(job, mod2.ELEMENTS[element], mod2.ELEMENTS[mod2.ATTRIBUTES.index(guard)])
+    cure_function, cure_name = CURE_DOTS[attribute]
+    active_text, passive_text, call_text = texts(
+        job, mod2.ELEMENTS[element], mod2.ELEMENTS[mod2.ATTRIBUTES.index(guard)], cure_name)
     a, p = active_base.copy(), passive_base.copy()
     for base in (a, p):
         base[1] = base[2] = "圣王／三千灵变"
@@ -153,7 +162,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
     if job == 3:
         payload = [gauge(30)] + [r("DEBUFF_RELEASE_ONE", "FRIEND_ALL", 100, 0, *pair)
                                 for pair in (("COST_BLOCK", "CARD_SEAL"), ("DARKNESS", "NULL"),
-                                             ("ELECTRIC", "POISON"), ("ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"))]
+                                             (cure_function, "NULL"), ("ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"))]
         call_base = a.copy()
         call_base[1] = call_base[2] = "三千灵变祝福"
         call_base[7], call_base[14], call_base[19] = "PER_SUCCESS", "0", "SELF"

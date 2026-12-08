@@ -50,9 +50,21 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							own := i == 0
 							atk, mag, def, mdf, hp, al, ml, ga := 10000, 10000, 1000, 1000, 100000, 99999, 99999, 0
 							ratePhys, rateMagic := 0, 0
+							draws := 0
+							for _, effect := range p.Effects {
+								if effect.Function == "BEGINNING_DRAW" {
+									draws++
+									finalEqual(t, "initial draw source slot", effect.CardType, slot)
+								}
+							}
+							finalEqual(t, "initial draw count", draws, boolInt(own && (family == 3 || family == 6 || family == 9)))
 							switch family {
 							case 0:
 								ratePhys, rateMagic = 150, 150
+								if strong {
+									al += 80000
+									ml += 80000
+								}
 							case 1:
 								if own || strong {
 									al += 80000
@@ -67,17 +79,17 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 							case 2:
 								if strong {
 									ratePhys, rateMagic, ga = 150, 150, 15
+									hp += 12000
 								} else if own {
 									ratePhys, rateMagic = 60, 60
 								}
 							case 3:
 								rate := 1000
-								if own {
+								if strong {
+									rate = 1200
+									al += 160000
+								} else if own {
 									rate = 1090
-									if strong {
-										rate = 1200
-									}
-									mod2Effect(t, p.Effects, "BEGINNING_DRAW", "")
 								}
 								for _, param := range []string{"DEF", "MDEF"} {
 									finalEqual(t, "DEF boost", sphereSupportBoostedValue(p.Effects, "DEF_UP_BOOST", a.skill.Attribute, param, 1000), rate)
@@ -113,55 +125,63 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 								ratePhys = 100
 								if strong {
 									ratePhys, rateMagic = 150, 150
-									al += 50000
 									for _, param := range []string{"DEF", "MDEF"} {
 										finalEqual(t, "DEF debuff cut", parameterDebuffValue(p.Effects, "GUARD_BREAK_FIXED", param, 1000, 0, 0), 850)
 									}
 								}
 							case 6:
 								rate := 1000
-								if own {
-									mod2Effect(t, p.Effects, "BEGINNING_DRAW", "")
-									finalEqual(t, "resistance boost", mod2Effect(t, p.Effects, "ATTR_DEF_DOWN_BOOST", "").Rate, 500)
+								wantResistance := 0
+								if strong {
+									rate, wantResistance = 1200, 1000
+								} else if own {
 									rate = 1060
-									if strong {
-										rate = 1200
+									wantResistance = 500
+								}
+								resistance := 0
+								for _, effect := range p.Effects {
+									if effect.Function == "ATTR_DEF_DOWN_BOOST" {
+										resistance += effect.Rate
+										if effect.Attribute != a.skill.Attribute {
+											t.Fatal("wrong resistance boost element")
+										}
 									}
 								}
+								finalEqual(t, "resistance boost", resistance, wantResistance)
 								for _, param := range []string{"ATK", "INT"} {
 									finalEqual(t, "ATK debuff boost", sphereSupportBoostedValue(p.Effects, "ATK_BREAK_BOOST", a.skill.Attribute, param, 1000), rate)
 								}
 							case 7:
-								mag += 50000
-								ml += 25000
 								ratePhys, rateMagic = 150, 150
-								if own {
-									finalEqual(t, "INT boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "INT", 1000), 1200)
+								if strong {
+									al += 80000
+									ml += 80000
+								} else {
+									mag += 50000
+									ml += 25000
 								}
+								finalEqual(t, "INT boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "INT", 1000), 1000+200*boolInt(own || strong))
+								finalEqual(t, "ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, "ATK", 1000), 1000)
 							case 8:
 								rateMagic = 100
 								if strong {
 									ratePhys, rateMagic = 150, 150
+									hp += 12000
 									finalEqual(t, "resistance boost", mod2Effect(t, p.Effects, "ATTR_DEF_DOWN_BOOST", "").Rate, 1000)
 								}
 							case 9:
-								if own {
-									mod2Effect(t, p.Effects, "BEGINNING_DRAW", "")
-								}
-								value := 40000
 								if strong {
-									value = 60000
 									ratePhys, rateMagic = 150, 150
+									hp += 12000
 								}
-								al += value
-								ml += value
 							case 10:
-								hp += 12000
 								ratePhys, rateMagic = 150, 150
 								if strong {
-									for _, param := range []string{"ATK", "INT"} {
-										finalEqual(t, "team ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1300)
-									}
+									al += 80000
+									ml += 80000
+								}
+								for _, param := range []string{"ATK", "INT"} {
+									finalEqual(t, "team ATK boost", sphereSupportBoostedValue(p.Effects, "ATK_UP_BOOST", a.skill.Attribute, param, 1000), 1000+200*boolInt(strong))
 								}
 							case 11:
 								ga = 15
@@ -237,7 +257,7 @@ func TestCardMod2FinalIndependentPassives(t *testing.T) {
 									if (family == 0 || family == 5 || family == 6 || family == 9) && cost >= 4 {
 										want--
 									}
-									if (family == 0 || family == 7) && cost >= 9 && strong {
+									if (family == 0 || family == 5 || family == 7 || family == 9) && cost >= 9 && strong {
 										want -= 2
 									}
 									finalEqual(t, "cost gate", e.effectiveCardCost(owner, 10, cost), max(0, want))
@@ -303,7 +323,7 @@ func TestCardMod2FinalCallPrograms(t *testing.T) {
 						finalEqual(t, "token power", e.cardDisplayPower(player, level, skill, roles), finalR(350000, level)+250000)
 						for _, p := range e.players {
 							finalEqual(t, "token defense", p.Defense, 1000+100*level+1500+100*level+1800)
-							finalEqual(t, "token no extra gauge", p.Burst, 20)
+							finalEqual(t, "token no extra gauge", p.Burst, 30)
 							for _, kind := range []string{"PHYSICS", "MAGIC"} {
 								boosts := countedDamageSnapshot(p.Effects, a.skill.Attribute, kind)
 								if len(boosts) != 1 || boosts[0].Uses != 10 {
@@ -475,7 +495,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 }
 
 var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5}, {2, 5, 5, 5, 5}}
-var finalPassiveSlots = [][]int{{2, 3}, {2, 5}, {3, 4}, {3, 4}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 4}, {4, 5}, {2, 4}, {3, 5}}
+var finalPassiveSlots = [][]int{{2, 5}, {2, 5}, {3, 5}, {3, 5}, {4, 5}, {2, 5}, {5, 5}, {4, 5}, {3, 5}, {2, 5}, {1, 5}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 var finalDots = []string{"BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON"}
 
@@ -640,7 +660,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							if _, err = encodeOptionalBattleResults(rows); err != nil {
 								t.Fatal(err)
 							}
-							gauge := []int{50, 30, 30, 0, 30, 20, 30, 50, 30, 30, 0, 30}[family]
+							gauge := []int{50, 30, 30, 0, 30, 30, 30, 50, 30, 30, 0, 30}[family]
 							if hot && family != 9 && family != 11 {
 								gauge = 0
 							}

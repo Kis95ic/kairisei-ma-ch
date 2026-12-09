@@ -16,6 +16,7 @@ JOBS = ("MERCENARY", "MILLIONAIRE", "THIEF", "SINGER")
 SOURCES = (10219001, 10219006, 10219011, 10219016)
 COSTS = (9, 7, 9, 5)
 MAX_LEVEL = 80
+MERCENARY_ACTIVE_IDS = {str(98073000 + element * 100) for element in range(5)}
 TABLE_FOLDERS = {"card.csv": "cn602-card-master", "card_collection.csv": "cn602-card-master",
                  **{name: "cn602-battle-master" for name in mod2.TABLES[1:]}}
 CURE_DOTS = {
@@ -46,7 +47,7 @@ def grouped(rows):
 def texts(job, element, guard, cure_name):
     gate = f"【自身/{element}/2枚以上】\n且【4连携】"
     active = (
-        f"敌单体/物理/{{21}}点{element}属性伤害\n物理攻击力2000%的4次攻击\n"
+        f"敌全体/物理/{{21}}点{element}属性伤害\n物理攻击力2000%的4次攻击\n"
         "无视100%物理防御\n威力随连携数提升(100%)\n"
         f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
         "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
@@ -91,7 +92,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
     for base in (a, p):
         base[1] = base[2] = "圣王／三千灵变"
         base[11], base[12] = attribute, JOBS[job]
-    a[14], a[19] = str(COSTS[job]), "USER_ALL" if job == 3 else "ENEMY_ONE"
+    a[14], a[19] = str(COSTS[job]), ("ENEMY_ALL", "ENEMY_ONE", "ENEMY_ONE", "USER_ALL")[job]
     a[7], a[10] = ("PARAM_UP", "SUPPORT") if job == 3 else ("ATTACK", "SORCERY" if job == 2 else "ATTACK")
     a[13] = "MAGIC" if job in (2, 3) else "PHYSICS"
     p[9], p[19] = "PASSIVE", "SELF"

@@ -1,0 +1,535 @@
+"""Append the sixty Holy King dual-attribute 9C cards to the 80-card set."""
+import argparse
+import copy
+import importlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+mod2 = importlib.import_module("Build-CardMod2Patch")
+sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
+require, sha = mod2.require, mod2.sha
+read_rows = mod2.read_rows
+append_rows, grouped = sanqian.append_rows, sanqian.grouped
+
+KIND = "holy-king-dual-9c"
+SPEC_PATH = Path(__file__).resolve().parents[1] / "docs/HOLY_KING_DUAL_9C.md"
+NAME_PREFIX = "圣王型 "
+CARD_IDS = set(range(99873021, 99873081))
+JOBS, MAX_LEVEL, TABLE_FOLDERS = sanqian.JOBS, sanqian.MAX_LEVEL, sanqian.TABLE_FOLDERS
+COMBINATIONS = (
+    ("LIGHT_DARK", "光", "暗", "四季", 99973000),
+    ("ICE_LIGHT", "冰", "光", "龙华", 99973081),
+    ("WIND_DARK", "风", "暗", "乌碧", 99973034),
+    ("FIRE_ICE", "火", "冰", "米可", 99973018),
+    ("FIRE_WIND", "火", "风", "安德里加", 99973050),
+    ("WIND_LIGHT", "风", "光", "乌碧", 99966065),
+    ("FIRE_LIGHT", "火", "光", "女帝则天", 99966066),
+    ("ICE_DARK", "冰", "暗", "米可＆尤米冈", 99966034),
+    ("FIRE_DARK", "火", "暗", "四季＆安德里加", 99966002),
+    ("ICE_WIND", "冰", "风", "瑶姬＆瑶岚", 99966050),
+    ("LIGHT_DARK", "光", "暗", "七七", 99968002),
+    ("ICE_LIGHT", "冰", "光", "伍＆陆", 99968010),
+    ("WIND_DARK", "风", "暗", "库库娜", 99968014),
+    ("FIRE_ICE", "火", "冰", "乖离娘", 99968042),
+    ("FIRE_WIND", "火", "风", "毛毛", 99968038),
+)
+GUARDS = {"FIRE": "WIND", "ICE": "FIRE", "WIND": "ICE", "LIGHT": "DARK", "DARK": "LIGHT"}
+
+
+def level_growth(value):
+    return mod2.growth(value, max_level=MAX_LEVEL)
+
+
+def description(examples, job, variant, attribute, active, blessing):
+    first, second = attribute.split("_")
+    elements = dict(zip(mod2.ATTRIBUTES, mod2.ELEMENTS))
+    text = examples[job * 3 + variant]
+    for token, value in {
+        "〈双属性〉": elements[first] + elements[second],
+        "〈第一属性〉": elements[first],
+        "〈第二属性〉": elements[second],
+        "〈第一防护属性〉": elements[GUARDS[first]],
+        "〈第二防护属性〉": elements[GUARDS[second]],
+    }.items():
+        text = text.replace(token, value)
+
+    def render(section, roles):
+        # Each value refers to a slot and a parameter in that slot.
+        samples = {
+            "ATTACK_AA": (450000, 1),
+            "PARAM_LIMIT_BREAK_FIXED": (100000, 1),
+            "HEAL_FIXED": (100000, 1),
+            "ATTR_DEF_UP": (120000, 2),
+            "ATTR_DEF_DOWN": (1200000, 2),
+            "ENCHANT": (1200000, 1),
+            "DEF_UP_BY_SELF_PARAM": (50000, 2),
+            "ATK_UP_BY_SELF_PARAM": (50000, 2),
+            "ATK_BREAK_BY_SELF_PARAM": (50000, 2),
+        }
+        for index, role in enumerate(roles):
+            sample = samples.get(role[8])
+            if sample:
+                value, parameter = sample
+                section = section.replace(f"{value}点", f"{{{index * 10 + parameter}}}点", 1)
+        require(not re.search(r"\d{5,}点", section), "Missing level-dependent description parameter")
+        return section
+
+    main, call = text.split("\n━━祝福━━\n")
+    return render(main, active).replace("\n", "<br>"), render(call, blessing).replace("\n", "<br>")
+
+
+def effects_for(job, variant, attribute, templates, attack_visuals):
+    def role(function, target, *parameters, chain=0):
+        return mod2.role(templates[function], function, target, *parameters, chain=chain)
+
+    def attack(kind, target, chain):
+        start, growth = level_growth(450000)
+        source = "ATK" if kind == "PHYSICS" else "INT"
+        return role("ATTACK_AA", target, start, growth * 1000, 20000, 0, 7,
+                    source, attack_visuals[kind][26], attribute, kind, chain=chain)
+
+    def limit(parameter):
+        start, growth = level_growth(100000)
+        return role("PARAM_LIMIT_BREAK_FIXED", "FRIEND_ALL", 3, parameter, 1,
+                    start * 1000, growth * 1000, 0)
+
+    def hp_scaled(function, target, parameters):
+        return [role(function, target, 3, parameter, "HP", 500, 0, 625, 0)
+                for parameter in parameters]
+
+    def resistance(function, target, attributes, amount):
+        start, growth = level_growth(amount)
+        return [role(function, target, 3, 0, 0, start, growth * 1000, element)
+                for element in attributes]
+
+    elements = attribute.split("_")
+    down = resistance("ATTR_DEF_DOWN", "ENEMY_ALL", elements, 1200000)
+    guard = resistance("ATTR_DEF_UP", "FRIEND_ALL", [GUARDS[e] for e in elements], 120000)
+    defense = hp_scaled("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"))
+    debuff = hp_scaled("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", ("ATK", "INT"))
+    support = hp_scaled("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", ("ATK", "INT"))
+    physical_limit, magic_limit = limit("ATK"), limit("INT")
+    double_limit = [physical_limit, magic_limit]
+    enchant = role("ENCHANT", "FRIEND_ALL", 3, 0, 1000, 0, 15000, attribute)
+    poison = role("POISON", "ENEMY_ALL", 4, 100, 0, 0, 0, 48000, 0, "INT")
+    extend = role("DOT_VALUE_UP", "ENEMY_ALL", 1, 200, 0, 0, 0, "POISON")
+    boost = role("DAMAGE_BOOST", "FRIEND_ALL", 3, 200, 0, 0, 0, attribute, "ALL", 0, 0)
+    gauge = role("BURST_GAUGE_QUICK_UP", "FRIEND_ALL", 30, 0)
+    heat = mod2.heat_reduction(templates)
+    heal_base, heal_growth = level_growth(100000)
+    heal = role("HEAL_FIXED", "FRIEND_ALL", heal_base, heal_growth * 1000, 0, 0, "MND")
+    critical = role("CRITICAL_DAMAGE_BOOST", "FRIEND_ALL", 1, 150)
+
+    main_effects = (
+        (double_limit, down, [enchant, poison]),
+        (defense + [physical_limit], down + [physical_limit], defense + [boost, gauge]),
+        ([magic_limit, enchant], down, debuff + [gauge, enchant]),
+        (double_limit + [enchant], [enchant, poison, extend], [heal, critical] + support),
+    )[job][variant]
+    call_effects = (
+        ([poison, extend], double_limit, double_limit),
+        (guard, defense, [boost, enchant]),
+        ([poison, extend], [magic_limit, poison], down),
+        (support, double_limit, down),
+    )[job][variant]
+
+    kind = "PHYSICS" if job == 1 or (job == 0 and variant == 2) else "MAGIC"
+    piercing = job == 0 or (job == 2 and variant != 2)
+    if variant != 2 or job == 0:
+        target = "ENEMY_ALL" if variant == 0 else "ENEMY_ONE"
+        category = ("ATTACK", "ATTACK" if kind == "PHYSICS" else "SORCERY", kind)
+        operators = [role("ATK_OP_PIERCING", "SELECT", 100, 0)] if piercing else []
+        active = operators + [attack(kind, "SELECT", 100 if piercing else 20)] + main_effects
+    else:
+        target, category = (
+            (None, None), ("USER_ALL", ("DEF_UP", "DEFENSE", "PHYSICS")),
+            ("ENEMY_ALL", ("PARAM_DOWN", "JAMMING", "MAGIC")),
+            ("USER_ALL", ("HEAL", "RECOVERY", "MAGIC")),
+        )[job]
+        active = main_effects
+    active = active + [role("BLESS", "SELF", 4, 0, 1)]
+    blessing = [attack(kind, "ENEMY_ALL", 20)] + call_effects
+    calls = [(blessing + [gauge, heat], [])]
+    if (job, variant) == (1, 2):
+        calls = [(blessing + [gauge], []), (blessing + [heat], [mod2.HEAT_CONDITION])]
+    require(len(active) == 5 and all(len(roles) == (4 if len(calls) == 2 else 5) for roles, _ in calls),
+            f"Unexpected slots for {JOBS[job]} {'ABC'[variant]}")
+    return active, calls, target, category, kind
+
+def build(source, output, asset_map_path=None):
+    source, output = source.resolve(), output.resolve()
+    require(not output.exists() and not output.is_relative_to(source) and not source.is_relative_to(output),
+            "Output must be new and outside source")
+    parent = json.loads((source / "patch.json").read_text(encoding="utf-8"))
+    spec = SPEC_PATH.read_bytes()
+    examples = re.findall(r"```text\n(.*?)\n```", spec.decode("utf-8").replace("\r\n", "\n"), re.S)
+    require(len(examples) == 12, "Expected twelve descriptions in the design document")
+    require(parent.get("schema") == 3 and parent.get("kind") == sanqian.KIND and
+            {card["card_id"] for card in parent["cards"]} == sanqian.CARD_IDS and
+            sanqian.matches_spec_sha256(parent.get("spec_sha256"), sha(sanqian.SPEC_PATH.read_bytes())),
+            "Expected the final twenty-card Sanqian master")
+    require(set(parent["new_ids"]) <= set(range(98073000, 98075000)), "Unexpected Sanqian skill ID range")
+
+    manifest_raw = (source / "resource-set.json").read_bytes()
+    manifest = json.loads(manifest_raw)
+    inventory = {entry["path"]: entry for entry in manifest["files"]}
+    card_path = Path(manifest["entrypoints"]["cn-combat-card-master"])
+    battle_path = Path(manifest["entrypoints"]["cn-combat-master-root"])
+    role_rules_path = battle_path / "skill_role_param_rule.csv"
+    require(not role_rules_path.is_absolute() and ".." not in role_rules_path.parts and
+            (source / role_rules_path).resolve().is_relative_to(source), "Unsafe role-rule path")
+    runtime_path = Path(manifest["entrypoints"]["cn-card-master"])
+    paths = {name: (card_path.parent if folder == "cn602-card-master" else battle_path) / name
+             for name, folder in TABLE_FOLDERS.items()}
+    paths["runtime"] = runtime_path
+    originals = {}
+    for name, relative in paths.items():
+        require(not relative.is_absolute() and ".." not in relative.parts and
+                (source / relative).resolve().is_relative_to(source), "Unsafe resource path")
+        raw = (source / relative).read_bytes()
+        require(relative.as_posix() in inventory and sha(raw) == inventory[relative.as_posix()]["sha256"] and
+                len(raw) == inventory[relative.as_posix()]["bytes"], f"Baseline checksum mismatch: {name}")
+        require(parent["files"][relative.as_posix()]["after_sha256"] == sha(raw),
+                f"Unreviewed 80-card baseline: {name}")
+        originals[name] = raw
+
+    tables = {name: read_rows(raw) for name, raw in originals.items() if name != "runtime"}
+    rule_relative = role_rules_path.as_posix()
+    rule_raw = (source / role_rules_path).read_bytes()
+    require(rule_relative in inventory and sha(rule_raw) == inventory[rule_relative]["sha256"],
+            "Role parameter rules differ from their resource manifest")
+    attribute_slots = {
+        row[0]: [index for index, name in enumerate(row[3:13]) if name == "ATTR"]
+        for row in read_rows(rule_raw) if len(row) >= 4
+    }
+    cards_by_id = grouped(tables["card.csv"])
+    require(not CARD_IDS & set(map(int, cards_by_id)), "New card ID collision")
+    skill_sets = grouped(tables["skill_player.csv"])
+    passive_sets = grouped(tables["support_skill.csv"])
+    role_sets = grouped(tables["skill_role_player.csv"])
+    support_role_sets = grouped(tables["support_skill_role.csv"])
+    all_roles = tables["skill_role_player.csv"] + tables["support_skill_role.csv"]
+    templates = {row[8]: row for row in reversed(all_roles) if len(row) >= 33}
+
+    asset_relative = Path(manifest["entrypoints"]["cn-asset-map"])
+    require(not asset_relative.is_absolute() and ".." not in asset_relative.parts,
+            "Unsafe asset-map path")
+    if asset_map_path is None:
+        asset_map_path = source / asset_relative
+        if not asset_map_path.exists():
+            asset_map_path = Path(parent["source_resource_set"]) / asset_relative
+    asset_raw = asset_map_path.read_bytes()
+    asset_pin = inventory[asset_relative.as_posix()]
+    require(len(asset_raw) == asset_pin["bytes"] and sha(asset_raw) == asset_pin["sha256"],
+            "Baseline checksum mismatch: asset map")
+    asset_map = json.loads(asset_raw)
+    asset_names = {asset["name"].lower() for asset in asset_map["catalog_assets"]}
+
+    runtime = json.loads(originals["runtime"])
+    runtime_cards = {card["card_id"]: card for card in runtime["card_templates"]}
+    holy_card = cards_by_id["99873001"][0]
+    holy_runtime = runtime_cards[99873001]
+    require(holy_card[68] == mod2.HOLY_KING_TAG and holy_runtime["level_max"] == 80,
+            "Expected the existing Holy King card template")
+
+    additions = {name: [] for name in TABLE_FOLDERS}
+    card_report = []
+    require(not CARD_IDS & runtime_cards.keys(), "Runtime card ID collision")
+    require(all(row[19] == "ENEMY_ALL" for skill in sanqian.MERCENARY_ACTIVE_IDS for row in skill_sets[skill]),
+            "Build the mercenary Sanqian area-attack baseline first")
+    attack_visuals = {
+        kind: next(role for role in role_sets[skill_sets[skill_id][0][49]] if role[8] == "ATTACK_AA")
+        for kind, skill_id in (("MAGIC", "11110944"), ("PHYSICS", "93000520"))
+    }
+    for combination_index, combination in enumerate(COMBINATIONS):
+        attribute, first_name, second_name, character, source_card_id = combination
+        art_card = cards_by_id[str(source_card_id)][0]
+        require(art_card[50] == art_card[52] == str(source_card_id) and
+                {f"chr10_{source_card_id}", f"chr20_{source_card_id}"} <= asset_names,
+                f"Card artwork is unavailable: {source_card_id}")
+        attributes = attribute.split("_")
+        fusion = sum(1 << mod2.ATTRIBUTES.index(item) for item in attributes)
+        family_id = min(CARD_IDS) + combination_index
+        for job in range(4):
+            index = job * 15 + combination_index
+            card_id = min(CARD_IDS) + index
+            active_id = 98075000 + index * 100
+            normal_id, call_id = active_id + 10, active_id + 20
+            passive_id, ex_id = active_id + 50, active_id + 60
+            job_template_id = (99873001, 99873006, 99873011, 99873016)[job]
+            job_card = cards_by_id[str(job_template_id)][0]
+            passive_base = passive_sets[job_card[46]][0].copy()
+            for tier, original in enumerate(job_card[41:44]):
+                base_ex = passive_sets[original][0]
+                ex_skill, ex_roles = build_support_ex(
+                    base_ex, support_role_sets[base_ex[49]], ex_id + tier, attribute, job, tier)
+                additions["support_skill.csv"].append(ex_skill)
+                additions["support_skill_role.csv"].extend(ex_roles)
+
+            normal_source_attribute = mod2.ATTRIBUTES.index(attributes[0])
+            normal_source_card_id = job_template_id + normal_source_attribute
+            normal_source = cards_by_id[str(normal_source_card_id)][0]
+            source_normal = skill_sets[normal_source[38]][0]
+            normal = source_normal.copy()
+            normal_roles = role_sets[normal[49]]
+            normal[0], normal[14], normal[49] = str(normal_id), "9", str(normal_id)
+            normal[11] = attribute
+            normal[3] = normal[3].replace(
+                f"{first_name}属性", f"{first_name}{second_name}属性")
+            additions["skill_player.csv"].append(normal)
+            for original_role in normal_roles:
+                role = original_role.copy()
+                role[0] = str(normal_id)
+                for slot in attribute_slots.get(role[8], []):
+                    if role[20 + slot] in attributes:
+                        role[20 + slot] = attribute
+                additions["skill_role_player.csv"].append(role)
+
+            variant = combination_index // 5
+            active_payload, calls, active_target, category, call_kind = effects_for(
+                job, variant, attribute, templates, attack_visuals)
+            active_base = (skill_sets[job_card[39]][0] if category[0] == "ATTACK" else source_normal).copy()
+            active_base[1] = active_base[2] = "圣王／" + character
+            active_base[7], active_base[10], active_base[13] = category
+            active_base[11], active_base[12] = attribute, JOBS[job]
+            active_base[14], active_base[19] = "9", active_target
+            main_text, call_text = description(examples, job, variant, attribute, active_payload, calls[0][0])
+            # The parent tooltip reads the CALL values from its RANDOM 0 branch.
+            active_text = main_text + "<br>━━祝福━━<br>" + re.sub(
+                r"\{(\d+)\}", lambda m: "{" + str(int(m[1]) + 50) + "}", call_text)
+            active_visual = (attack_visuals[category[2]] if category[0] == "ATTACK" else
+                             normal_roles[0])
+            active_row, active_roles = emit(
+                active_base, active_id, active_id, 0, active_payload, [], active_text,
+                active_visual, display_for(active_payload))
+            active_rows = [active_row]
+            call_base = active_base.copy()
+            call_base[1] = call_base[2] = character + "祝福"
+            call_base[7], call_base[10], call_base[13] = (
+                "ATTACK", "ATTACK" if call_kind == "PHYSICS" else "SORCERY", call_kind)
+            call_base[14], call_base[19] = "0", "ENEMY_ALL"
+            call_rows, call_roles = [], []
+            for branch, (payload, conditions) in enumerate(calls):
+                skill, roles = emit(call_base, call_id, call_id + branch, branch, payload,
+                                    conditions, call_text if branch == 0 else "",
+                                    attack_visuals[call_kind],
+                                    display_for(payload))
+                if branch == 0:
+                    skill[28:36] = ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""]
+                call_rows.append(skill)
+                call_roles.extend(roles)
+            display_rows, display_roles = emit(
+                active_base, active_id, active_id + 1, len(active_rows), calls[0][0], [("RANDOM", 0)], "",
+                active_visual, display_for(calls[0][0]))
+            active_rows.append(display_rows)
+            active_roles.extend(display_roles)
+            additions["skill_player.csv"].extend(active_rows)
+            additions["skill_role_player.csv"].extend(active_roles)
+            additions["skill_player.csv"].extend(call_rows)
+            additions["skill_role_player.csv"].extend(call_roles)
+
+            passive_visual = support_role_sets[passive_base[49]][0]
+            passive, passive_roles, passive_slots = build_passive(
+                passive_base, passive_id, job, attribute, character, templates, passive_visual)
+            additions["support_skill.csv"].extend(passive)
+            additions["support_skill_role.csv"].extend(passive_roles)
+
+            card = holy_card.copy()
+            card[0] = card[1] = str(card_id)
+            support_family_id = min(CARD_IDS) + job * 15
+            card[2], card[3] = str(family_id), str(support_family_id)
+            card[4], card[5] = art_card[4], NAME_PREFIX + character
+            card[38:44] = [str(normal_id), str(active_id), "", *(str(ex_id + tier) for tier in range(3))]
+            card[44], card[45], card[46] = str(call_id), "", str(passive_id)
+            card[50:55], card[58:107] = art_card[50:55], art_card[58:107]
+            card[68:76] = [mod2.HOLY_KING_TAG] + [""] * 7
+            if len(card) > 114:
+                card[114] = "运营发放"
+            additions["card.csv"].append(card)
+
+            template = copy.deepcopy(holy_runtime)
+            template.update(card_id=card_id, name=NAME_PREFIX + character,
+                            same_card_id=family_id, same_support_card_id=support_family_id,
+                            fusion_attributes=fusion, acquisition_text="运营发放")
+            runtime["card_templates"].append(template)
+            rank = copy.deepcopy(runtime["deck_rank_policy"]["cards"][str(job_template_id)])
+            rank["maximum_parameters"] = [12000, 4000, 4000, 2000]
+            runtime["deck_rank_policy"]["cards"][str(card_id)] = rank
+            runtime["card_sell_extract"]["base_card_ids"][str(card_id)] = family_id
+            runtime["card_sell_extract"]["base_rarities"][str(family_id)] = holy_runtime["rarity_rank"]
+            card_report.append({"card_id": card_id, "job": JOBS[job], "combination": combination_index + 1,
+                                "attribute": attribute, "source_card_id": source_card_id,
+                                "skill_id": active_id, "normal_skill_id": normal_id,
+                                "normal_source_skill_id": int(normal_source[38]), "passive_id": passive_id,
+                                "call_id": call_id, "ex_skill_ids": [ex_id, ex_id + 1, ex_id + 2],
+                                "active_slots": [len(active_payload)],
+                                "call_slots": [len(payload) for payload, _ in calls],
+                                "passive_slots": passive_slots})
+
+    all_skill_rows = tables["skill_player.csv"] + tables["support_skill.csv"]
+    all_role_rows = tables["skill_role_player.csv"] + tables["support_skill_role.csv"]
+    added_skills = additions["skill_player.csv"] + additions["support_skill.csv"]
+    added_roles = additions["skill_role_player.csv"] + additions["support_skill_role.csv"]
+    new_ids = {row[0] for row in added_skills + added_roles}
+    require(not new_ids & {row[0] for row in all_skill_rows + all_role_rows if row}, "Generated ID collision")
+    mod2.validate_programs(
+        added_skills, added_roles,
+        {row[index] for row in all_skill_rows if len(row) >= 50 for index in (36, 42)},
+        {row[8] for row in all_role_rows if len(row) >= 33})
+
+    native_pages = {}
+    for row in tables["card_collection.csv"]:
+        if row and row[0].isdigit():
+            native_pages.setdefault(int(row[0]), [0] * 10)[int(row[1]) - 1] = int(row[2])
+    require([native_pages[index + 1] for index in range(len(native_pages))] ==
+            runtime["card_collection_pages"], "Collection masters differ")
+    new_pages = [sorted(CARD_IDS)[start:start + 10] for start in range(0, 60, 10)]
+    for page in new_pages:
+        runtime["card_collection_pages"].append(page)
+        page_number = len(runtime["card_collection_pages"])
+        additions["card_collection.csv"].extend(
+            [[str(page_number), str(index + 1), str(card_id), ""]
+             for index, card_id in enumerate(page)])
+    groups = [group for group in runtime["card_group_profiles"]
+              if group["groupid"] == int(mod2.HOLY_KING_TAG)]
+    require(len(groups) == 1, "Expected one Holy King group")
+    groups[0]["member_cardids"].extend(sorted(CARD_IDS))
+
+    changed = {name: append_rows(originals[name], rows) for name, rows in additions.items()}
+    changed["runtime"] = (json.dumps(runtime, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    receipt = {
+        "schema": 4, "kind": KIND, "spec_sha256": sha(spec),
+        "parent_sanqian_spec_sha256": parent["spec_sha256"],
+        "parent_card_ids": sorted(sanqian.CARD_IDS), "source_resource_set": str(source),
+        "cards": sorted(card_report, key=lambda card: card["card_id"]), "new_ids": sorted(map(int, new_ids)),
+        "all_card_ids": sorted(mod2.CARD_IDS | sanqian.CARD_IDS | CARD_IDS),
+        "files": {}, "device_battle_tested": False,
+    }
+    for folder in dict.fromkeys((card_path.parent, battle_path)):
+        shutil.copytree(source / folder, output / folder)
+    for name, relative in paths.items():
+        backup, target = output / "backup" / relative, output / relative
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        backup.write_bytes(originals[name])
+        target.write_bytes(changed[name])
+        require(target.read_bytes() == changed[name] and backup.read_bytes() == originals[name],
+                "Read-back failed")
+        inventory[relative.as_posix()].update(bytes=len(changed[name]), sha256=sha(changed[name]))
+        receipt["files"][relative.as_posix()] = {
+            "before_sha256": sha(originals[name]), "after_sha256": sha(changed[name]),
+            "bytes": len(changed[name])}
+    asset_output = output / asset_relative
+    asset_output.parent.mkdir(parents=True, exist_ok=True)
+    asset_output.write_bytes(asset_raw)
+    (output / "backup" / "resource-set-80.json").write_bytes(manifest_raw)
+    (output / "backup" / "sanqian-patch.json").write_bytes((source / "patch.json").read_bytes())
+    (output / "resource-set.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (output / "patch.json").write_text(
+        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return receipt
+
+
+def emit(base, skill_id, role_id, branch, payload, conditions, description, visual, display):
+    row = mod2.skill(base, skill_id, role_id, branch, description, conditions)
+    row[4], row[5] = str(display), str(display // 10 + 1)
+    roles = []
+    for index, original in enumerate(payload):
+        role = original.copy()
+        role[0] = str(role_id)
+        if index == 0:
+            role[1:8], role[31] = visual[1:8], "10000"
+        roles.append(role)
+    return row, roles
+
+
+def display_for(payload):
+    for index, role in enumerate(payload):
+        if role[8] == "ATTACK_AA":
+            return index * 10 + 1
+    return 2 if payload[0][8] in {"ATK_BREAK_BY_SELF_PARAM", "DEF_UP_BY_SELF_PARAM"} else 1
+
+
+def build_support_ex(base, source_roles, skill_id, attribute, job, tier):
+    row = base.copy()
+    row[0] = row[49] = str(skill_id)
+    row[11] = attribute
+    percent = ((14, 18, 27) if job == 1 else (20, 26, 37))[tier]
+    dual_name = "".join(mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)] for a in attribute.split("_"))
+    effect = ("防御提升效果", "物理＆魔法伤害", "伤害提升效果", "伤害降低效果")[job]
+    row[3] = f"{dual_name}属性{effect}提升{percent}%"
+    roles = []
+    for source in source_roles:
+        role = source.copy()
+        role[0] = str(skill_id)
+        require(role[8] == ("DEF_UP_BOOST", "DAMAGE_BOOST", "ATK_UP_BOOST", "ATK_BREAK_BOOST")[job],
+                "Unexpected support EX function")
+        role[25] = attribute
+        role[21 if job == 1 else 23] = str(percent * 10)
+        roles.append(role)
+    return row, roles
+
+
+def build_passive(base, skill_id, job, attribute, character, templates, visual):
+    row = base.copy()
+    row[0], row[1], row[2] = str(skill_id), "圣王型／" + character, "圣王型／" + character
+    row[9], row[11], row[12], row[19] = "PASSIVE", attribute, JOBS[job], "SELF"
+    dual_name = "".join(mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)] for a in attribute.split("_"))
+    text = (f"《常驻发动》<br>追加EX技能:<br>己方全员/提升8%{dual_name}属性的物理＆魔法伤害<br>"
+            "己方全员/提升50000点全伤害上限")
+    if job == 0:
+        text += "<br>己方全员/属性抗性降低的效果提升50%"
+    elif job == 1:
+        text += f"<br>己方全员/{dual_name}属性防御提升效果强化12%"
+    elif job == 2:
+        text += f"<br>己方全员/{dual_name}属性攻击降低效果强化12%"
+    elif job == 3:
+        text += f"<br>己方全员/{dual_name}属性攻击提升效果强化12%"
+    row[3] = text
+
+    def role(function, target, *parameters):
+        return mod2.role(templates[function], function, target, *parameters)
+
+    def damage(kind, amount):
+        return role("DAMAGE_BOOST", "FRIEND_ALL", 99, amount * 10, 0, 0, 0, attribute, kind, 0, 0)
+
+    def limits():
+        result = []
+        for parameter in ("ATK", "INT"):
+            result.append(role("PARAM_LIMIT_BREAK_FIXED", "FRIEND_ALL", 99, parameter, 1,
+                               50000000, 0, 0))
+        return result
+
+    def boost(function, parameter):
+        return role(function, "FRIEND_ALL", 99, 0, 0, 120, 0, attribute, parameter, 0, 0)
+
+    common = [damage("ALL", 8), *limits()]
+    if job == 0:
+        effects = common + [role("ATTR_DEF_DOWN_BOOST", "FRIEND_ALL", 99, 0, 0, 500, 0, "NULL", 0, 0)]
+    elif job == 1:
+        effects = common + [boost("DEF_UP_BOOST", parameter) for parameter in ("DEF", "MDEF")]
+    elif job == 2:
+        effects = common + [boost("ATK_BREAK_BOOST", parameter) for parameter in ("ATK", "INT")]
+    else:
+        effects = common + [boost("ATK_UP_BOOST", parameter) for parameter in ("ATK", "INT")]
+    require(len(effects) == (4 if job == 0 else 5), "Unexpected passive effect slots")
+    row, roles = emit(row, skill_id, skill_id, 0, effects, [], text, visual, 1)
+    return [row], roles, [len(roles)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--resource-set", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--asset-map", type=Path)
+    args = parser.parse_args()
+    result = build(args.resource_set, args.output, args.asset_map)
+    print(json.dumps({"output": str(args.output), "cards": len(result["cards"]),
+                      "spec_sha256": result["spec_sha256"]}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

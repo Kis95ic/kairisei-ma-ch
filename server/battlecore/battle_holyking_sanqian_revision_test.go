@@ -115,18 +115,37 @@ func TestSanqianRevisionFiveBranchesHeatAndDamage(t *testing.T) {
 								var hits, heat [2]int
 								for _, row := range rows {
 									if row.Command == 60 && row.Args[2] < 0 {
-										finalEqual(t, "selected enemy only", int(row.Args[0]), 5)
-										finalEqual(t, "piercing, 100 percent chain and resistance before every hit", int(-row.Args[2]), power*chain+sanqianValue(1200000, level))
+										if job == 0 {
+											if got := int(row.Args[0]); got < 5 || got >= 5+e.enemyCount {
+												t.Fatalf("mercenary area attack hit non-enemy member %d", got)
+											}
+										} else {
+											finalEqual(t, "selected enemy only", int(row.Args[0]), 5)
+										}
+										wantDamage := power*chain + sanqianValue(1200000, level)
+										gotDamage := int(-row.Args[2])
+										if gotDamage != wantDamage && (job != 0 || gotDamage != wantDamage+power*chain/2) {
+											t.Fatalf("piercing, chain, resistance or critical damage: got %d want %d", gotDamage, wantDamage)
+										}
 										hits[row.Args[0]-5]++
 									}
 									if row.Command == 205 {
 										heat[row.Args[0]-5]++
 									}
 								}
-								if hits != [2]int{4 + 3*boolInt(strong), 0} {
+								wantHits := 4 + 3*boolInt(strong)
+								wantTargets := [2]int{wantHits, 0}
+								if job == 0 {
+									wantTargets[1] = wantHits
+								}
+								if hits != wantTargets {
 									t.Fatalf("wrong damage targets/counts: %v", hits)
 								}
-								finalEqual(t, "untargeted enemy HP", e.enemies[1].HP, 1000000000)
+								if job != 0 {
+									finalEqual(t, "untargeted enemy HP", e.enemies[1].HP, 1000000000)
+								} else if e.enemies[1].HP >= 1000000000 {
+									t.Fatal("mercenary area attack must damage every living enemy")
+								}
 								for _, p := range e.players {
 									finalEqual(t, "exclusive party gauge", p.Burst, 50*boolInt(!heated))
 									finalEqual(t, "physical cap unchanged", p.LimitAttack, 99999)

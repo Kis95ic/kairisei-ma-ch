@@ -14,7 +14,9 @@ class SanqianSafetyTests(unittest.TestCase):
     def test_receipt_from_before_command_rename_matches_equivalent_spec(self):
         previous_hash = "cc19729a34bc1895f2ca403a3be241ce5b56c6208a8a67a417676121df74318a"
         current_hash = patch.sha(patch.SPEC_PATH.read_bytes())
-        self.assertTrue(patch.matches_spec_sha256(previous_hash, current_hash))
+        self.assertTrue(patch.matches_spec_sha256(
+            previous_hash, "bc7919f12f295e5250fbe4af2acb4322e13b2038578631c50e91b1dbd76b3e90"))
+        self.assertFalse(patch.matches_spec_sha256(previous_hash, current_hash))
         self.assertFalse(patch.matches_spec_sha256(previous_hash, patch.sha(b"different spec")))
 
     def test_output_must_be_new_and_separate(self):
@@ -187,6 +189,10 @@ class SanqianGeneratedTests(unittest.TestCase):
                     self.assertEqual(roles[0][20:22],["100","0"])
                     self.assertEqual(attack[24],"7" if strong else "4")
                     self.assertEqual(roles[-1][20:23],["TRANCE","20","0"] if branch_index>=2 else ["50","0",""])
+                if job == 0:
+                    self.assertEqual(branch[19], "ENEMY_ALL")
+                    if branch_index == 0:
+                        self.assertTrue(branch[3].startswith("敌全体/物理/"))
 
     def test_native_description_parameters(self):
         expected = [

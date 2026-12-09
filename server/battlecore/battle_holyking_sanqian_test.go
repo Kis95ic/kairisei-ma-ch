@@ -226,18 +226,33 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 							return
 						}
 						wantHits := 4 + 3*boolInt(strong)
+						if job == 0 {
+							wantHits *= e.enemyCount
+						}
 						if job == 1 {
 							wantHits = 14
 						} // seven attacks plus seven enchants
 						hits := 0
 						for _, row := range rows {
 							if row.Command == 60 && row.Args[2] < 0 {
-								finalEqual(t, "single selected enemy", int(row.Args[0]), 5)
+								if job == 0 {
+									if got := int(row.Args[0]); got < 5 || got >= 5+e.enemyCount {
+										t.Fatalf("mercenary area attack hit non-enemy member %d", got)
+									}
+								} else {
+									finalEqual(t, "single selected enemy", int(row.Args[0]), 5)
+								}
 								hits++
 							}
 						}
 						finalEqual(t, "damage hit count", hits, wantHits)
-						finalEqual(t, "untargeted enemy HP", e.enemies[1].HP, 1000000000)
+						if job == 0 {
+							if e.enemies[0].HP >= 1000000000 || e.enemies[1].HP >= 1000000000 {
+								t.Fatal("mercenary area attack must damage every living enemy")
+							}
+						} else {
+							finalEqual(t, "untargeted enemy HP", e.enemies[1].HP, 1000000000)
+						}
 						if job == 0 || job == 2 {
 							for _, p := range e.players {
 								finalEqual(t, "ATK cap unchanged", p.LimitAttack, 99999)
@@ -406,7 +421,8 @@ func TestSanqianAttackUsesPreAttackEffects(t *testing.T) {
 			if job == 2 {
 				power = 450000 + 200000 + 200000*boolInt(strong)
 			}
-			want := power*(100+attack.ChainRate*(chain-1))/100 - 1000
+			baseAttack := power * (100 + attack.ChainRate*(chain-1)) / 100
+			want := baseAttack - 1000
 			if job == 0 || job == 2 {
 				want += 1200000 + 1000 // Full defense piercing, then the pre-attack resistance reduction.
 			}
@@ -415,7 +431,10 @@ func TestSanqianAttackUsesPreAttackEffects(t *testing.T) {
 					continue
 				}
 				if row.Args[8] == 0 {
-					finalEqual(t, "each native damage hit", int(-row.Args[2]), want)
+					got := int(-row.Args[2])
+					if got != want && (job != 0 || got != want+baseAttack/2) {
+						t.Fatalf("each native damage hit: got %d want %d", got, want)
+					}
 				}
 				if row.Args[8] == 1 {
 					enchant := 1234

@@ -69,16 +69,17 @@ def validate_role_counts(rows):
         require(count <= 5, f"Role set {role_id} exceeds the client's 5 role slots")
 
 
-def append_holyking_table(name, raw, baseline, patched, new_ids):
+def append_holyking_table(name, raw, baseline, patched, new_ids, card_ids=None, role_rules=()):
     """Accept only the reviewed round-table baseline and the new append-only rows."""
     mod2 = importlib.import_module("Build-CardMod2Patch")
+    sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
     prefix = baseline + (b"\n" if baseline and not baseline.endswith(b"\n") else b"")
     require(patched.startswith(prefix), f"Existing server rows changed: {name}")
     additions = mod2.read_rows(patched[len(prefix):])
     require(additions, f"No appended rows: {name}")
     baseline_rows = mod2.read_rows(baseline)
     old_rows = mod2.read_rows(raw)
-    if name == "skill_player.csv":
+    if name == "skill_player.csv" and card_ids is None:
         # The published hotfix predates this one approved native-description cleanup.
         lines = raw.splitlines(keepends=True)
         for i, line in enumerate(lines):
@@ -86,13 +87,24 @@ def append_holyking_table(name, raw, baseline, patched, new_ids):
             if key.isdigit() and key.startswith(b"93"):
                 lines[i] = line.replace("原始能量".encode(), "能量".encode())
         raw = b"".join(lines)
+    elif name == "skill_player.csv":
+        # The distributed 80-card package has single-target mercenary Sanqian.
+        # Accept exactly that difference from the group-attack server baseline.
+        if old_rows != baseline_rows:
+            for row in old_rows:
+                if row and row[0] in sanqian.MERCENARY_ACTIVE_IDS and row[19] == "ENEMY_ONE":
+                    row[19] = "ENEMY_ALL"
+                    row[3] = row[3].replace("敌单体/物理/", "敌全体/物理/", 1)
+            require(old_rows == baseline_rows, f"Unreviewed platform baseline: {name}")
+            raw = baseline
     require(mod2.read_rows(raw) == baseline_rows, f"Unreviewed platform baseline: {name}")
+    card_ids = sanqian.CARD_IDS if card_ids is None else card_ids
     if name == "card.csv":
-        expected = {str(i) for i in importlib.import_module("Build-HolyKingSanqianPatch").CARD_IDS}
-        require(len(additions) == 20 and {r[0] for r in additions} == expected, "Unexpected new cards")
+        require(len(additions) == len(card_ids) and {int(r[0]) for r in additions} == card_ids,
+                "Unexpected new cards")
     elif name == "card_collection.csv":
-        require(len(additions) == 20 and {int(r[2]) for r in additions} ==
-                importlib.import_module("Build-HolyKingSanqianPatch").CARD_IDS, "Unexpected collection rows")
+        require(len(additions) == len(card_ids) and {int(r[2]) for r in additions} == card_ids,
+                "Unexpected collection rows")
     else:
         require(all(r[0] in new_ids for r in additions), f"Unexpected appended skill IDs: {name}")
         require(not any(r and r[0] in new_ids for r in old_rows), f"Already patched: {name}")
@@ -100,8 +112,8 @@ def append_holyking_table(name, raw, baseline, patched, new_ids):
             validate_skill_variants(additions, {r[i] for r in old_rows if len(r) >= 50 for i in (36, 42)})
         else:
             validate_role_counts(additions)
-            known = {r[8] for r in old_rows if len(r) >= 33}
-            require(all(r[8] in known for r in additions), "Effect absent from platform master")
+            known = {r[8] for r in old_rows if len(r) >= 33} | set(role_rules)
+            require(all(r[8] in known for r in additions), f"Effect absent from platform master: {name}")
     return raw + (b"\n" if raw and not raw.endswith(b"\n") else b"") + patched[len(prefix):]
 
 
@@ -111,7 +123,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--platform", choices=("pc", "android"), default="pc")
     parser.add_argument("--master-patch", required=True, type=Path,
-                        help="reviewed CardMod2 or Holy King Sanqian resource set")
+                        help="reviewed CardMod2, Holy King Sanqian or dual-attribute 9C resource set")
     args = parser.parse_args()
     server, output = args.server_dir.resolve(), args.output.resolve()
     require(not output.exists(), "Output must be a new directory")
@@ -138,7 +150,21 @@ def main():
     patch_receipt = json.loads((master_patch / "patch.json").read_text(encoding="utf-8"))
     mod2 = importlib.import_module("Build-CardMod2Patch")
     holyking = patch_receipt.get("schema") == 3 and patch_receipt.get("kind") == "holy-king-sanqian"
-    if holyking:
+    dual_cards = patch_receipt.get("schema") == 4 and patch_receipt.get("kind") == "holy-king-dual-9c"
+    if dual_cards:
+        dual = importlib.import_module("Build-HolyKingDual9CPatch")
+        sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
+        require(patch_receipt["spec_sha256"] == sha(dual.SPEC_PATH.read_bytes()) and
+                patch_receipt["parent_sanqian_spec_sha256"] == sha(sanqian.SPEC_PATH.read_bytes()),
+                "Expected the reviewed dual-attribute and Sanqian specifications")
+        card_ids = dual.CARD_IDS
+        preserved_card_ids = mod2.CARD_IDS | sanqian.CARD_IDS
+        require({row["card_id"] for row in patch_receipt["cards"]} == card_ids and
+                set(patch_receipt["all_card_ids"]) == card_ids | preserved_card_ids and
+                all(98075000 <= i < 98081000 for i in patch_receipt["new_ids"]),
+                "Unexpected dual-attribute card or skill inventory")
+        scope = f"{args.platform} resources for 60 Holy King dual-attribute cards and mercenary Sanqian area attacks"
+    elif holyking:
         sanqian = importlib.import_module("Build-HolyKingSanqianPatch")
         require(sanqian.matches_spec_sha256(patch_receipt.get("spec_sha256"), sha(sanqian.SPEC_PATH.read_bytes())) and
                 patch_receipt.get("baseline_round_table_spec_sha256") == mod2.SPEC_SHA256,
@@ -166,7 +192,7 @@ def main():
         "support_skill.csv": "cn602-battle-master",
         "support_skill_role.csv": "cn602-battle-master",
     }
-    if holyking:
+    if holyking or dual_cards:
         table_folders = sanqian.TABLE_FOLDERS
     source_rows = {}
     source_pins = {}
@@ -184,6 +210,14 @@ def main():
             "Expected the matching 60-card master tables")
 
     env = UnityPy.load(original)
+    role_rules = set()
+    if dual_cards:
+        for obj in env.objects:
+            if obj.type.name == "TextAsset":
+                asset = obj.read()
+                if asset.m_Name == "skill_role_param_rule.csv":
+                    role_rules.update(row[0] for row in csv.reader(io.StringIO(asset.m_Script)) if row)
+                    break
     before = {o.path_id: sha(o.get_raw_data()) for o in env.objects}
     changed, expected = {}, {}
     new_ids = {str(i) for i in patch_receipt["new_ids"]}
@@ -202,10 +236,11 @@ def main():
         require(decoded.encode(encoding) == raw, f"Encoding mismatch in {name}")
         old_rows = list(csv.reader(io.StringIO(decoded)))
         require(not any(r and r[0] in new_ids for r in old_rows), f"Already patched: {name}")
-        if holyking:
+        if holyking or dual_cards:
             relative = Path("_local/control/server") / table_folders[name] / name
             updated = append_holyking_table(name, raw, (master_patch / "backup" / relative).read_bytes(),
-                                            (master_patch / relative).read_bytes(), new_ids)
+                                            (master_patch / relative).read_bytes(), new_ids,
+                                            card_ids=card_ids if dual_cards else None, role_rules=role_rules)
         elif name == "card.csv":
             backup_rows = mod2.read_rows((master_patch / "backup/_local/control/server/cn602-card-master/card.csv").read_bytes())
             originals = {card_id: mod2.unique_row(old_rows, card_id) for card_id in mod2.CARD_IDS}

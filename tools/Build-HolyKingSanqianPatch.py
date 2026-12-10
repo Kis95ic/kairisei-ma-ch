@@ -268,7 +268,7 @@ def build(source, output):
                 additions["skill_role_player.csv"].append(normal_role)
             card = holy.copy()
             card[0] = card[1] = str(card_id)
-            card[2], card[3] = "99873001", str(99873001 + job * 5)
+            card[2], card[3] = "99873001", str(card_id)
             card[4], card[5] = art[4], NAME
             card[38:44] = [str(normal_id), program[0][0][0], *ref[40:44]]
             card[44], card[45], card[46] = str(program[4]) if program[4] else "", "", program[2][0][0]
@@ -299,10 +299,10 @@ def build(source, output):
     require(not CARD_IDS & original_templates.keys(), "Runtime card ID collision")
     holy_template = original_templates[10263033]
     for item in report_cards:
-        card_id, job, element = item["card_id"], JOBS.index(item["job"]), mod2.ATTRIBUTES.index(item["attribute"])
+        card_id, element = item["card_id"], mod2.ATTRIBUTES.index(item["attribute"])
         template = copy.deepcopy(holy_template)
         template.update(card_id=card_id, name=NAME, same_card_id=99873001,
-                        same_support_card_id=99873001 + job * 5, fusion_attributes=1 << element,
+                        same_support_card_id=card_id, fusion_attributes=1 << element,
                         acquisition_text="运营发放")
         runtime["card_templates"].append(template)
         rank = copy.deepcopy(runtime["deck_rank_policy"]["cards"][str(item["source_card_id"])])

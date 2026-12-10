@@ -97,6 +97,24 @@ def append_holyking_table(name, raw, baseline, patched, new_ids, card_ids=None, 
                     row[3] = row[3].replace("敌单体/物理/", "敌全体/物理/", 1)
             require(old_rows == baseline_rows, f"Unreviewed platform baseline: {name}")
             raw = baseline
+    elif name == "card.csv" and card_ids is not None and old_rows != baseline_rows:
+        # The distributed 80-card bundle still groups Sanqian EX by job.
+        legacy = {int(row[0]): row for row in old_rows if row and row[0].isdigit()
+                  and int(row[0]) in sanqian.CARD_IDS}
+        revised = {int(row[0]): row for row in baseline_rows if row and row[0].isdigit()
+                   and int(row[0]) in sanqian.CARD_IDS}
+        require(legacy.keys() == revised.keys() == sanqian.CARD_IDS, "Missing Sanqian cards")
+        replacements = {}
+        for card_id, row in legacy.items():
+            old_family = min(sanqian.CARD_IDS) + (card_id - min(sanqian.CARD_IDS)) // 5 * 5
+            require(row[3] in (str(old_family), str(card_id)),
+                    f"Unexpected Sanqian support family: {card_id}")
+            replacement = row.copy()
+            replacement[3] = str(card_id)
+            require(replacement == revised[card_id], f"Unreviewed Sanqian card difference: {card_id}")
+            if row != replacement:
+                replacements[card_id] = replacement
+        raw = mod2.replace_cards(raw, replacements, legacy)
     require(mod2.read_rows(raw) == baseline_rows, f"Unreviewed platform baseline: {name}")
     card_ids = sanqian.CARD_IDS if card_ids is None else card_ids
     if name == "card.csv":

@@ -39,10 +39,10 @@ func TestHolyKingDual9CRuntimeIdentity(t *testing.T) {
 		}
 	}
 	for index := 0; index < 60; index++ {
-		id, job, combo := 99873021+index, index/15, index%15
+		id, combo := 99873021+index, index%15
 		card, ok := cards[id]
 		if !ok || card.Name == "" || card.LevelMax != 80 || card.RarityRank != 7 ||
-			card.SameCardID != 99873021+combo || card.SameSupportCardID != 99873021+job*15 {
+			card.SameCardID != 99873021+combo || card.SameSupportCardID != id {
 			t.Fatalf("invalid dual-attribute template %d: %+v", id, card)
 		}
 		if card.FusionAttributes == 0 || len(card.SkillLevels) != 1 || card.SkillLevels[0] != 1 {

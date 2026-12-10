@@ -66,7 +66,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             card = self.cards[str(cid)][0]
             source = self.cards[str(patch.SOURCES[job] + element)][0]
             self.assertEqual(card[5], patch.NAME)
-            self.assertEqual(card[2:4], ["99873001", str(99873001 + job * 5)])
+            self.assertEqual(card[2:4], ["99873001", str(cid)])
             self.assertNotEqual(card[2], art[2])
             self.assertEqual(card[6:38], holy[6:38])
             self.assertEqual(card[50:55], art[50:55])

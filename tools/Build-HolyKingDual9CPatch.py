@@ -19,21 +19,21 @@ NAME_PREFIX = "圣王型 "
 CARD_IDS = set(range(99873021, 99873081))
 JOBS, MAX_LEVEL, TABLE_FOLDERS = sanqian.JOBS, sanqian.MAX_LEVEL, sanqian.TABLE_FOLDERS
 COMBINATIONS = (
-    ("LIGHT_DARK", "光", "暗", "四季", 99973000),
-    ("ICE_LIGHT", "冰", "光", "龙华", 99973081),
-    ("WIND_DARK", "风", "暗", "乌碧", 99973034),
-    ("FIRE_ICE", "火", "冰", "米可", 99973018),
-    ("FIRE_WIND", "火", "风", "安德里加", 99973050),
-    ("WIND_LIGHT", "风", "光", "乌碧", 99966065),
-    ("FIRE_LIGHT", "火", "光", "女帝则天", 99966066),
-    ("ICE_DARK", "冰", "暗", "米可＆尤米冈", 99966034),
-    ("FIRE_DARK", "火", "暗", "四季＆安德里加", 99966002),
-    ("ICE_WIND", "冰", "风", "瑶姬＆瑶岚", 99966050),
-    ("LIGHT_DARK", "光", "暗", "七七", 99968002),
-    ("ICE_LIGHT", "冰", "光", "伍＆陆", 99968010),
-    ("WIND_DARK", "风", "暗", "库库娜", 99968014),
-    ("FIRE_ICE", "火", "冰", "乖离娘", 99968042),
-    ("FIRE_WIND", "火", "风", "毛毛", 99968038),
+    ("LIGHT_DARK", "光", "暗", "佣兵亚瑟（私装）", 10149033),
+    ("ICE_LIGHT", "冰", "光", "佣兵亚瑟（白恋）", 10135016),
+    ("WIND_DARK", "风", "暗", "佣兵亚瑟（新春）", 10156002),
+    ("FIRE_ICE", "火", "冰", "佣兵＆歌姬亚瑟（新春）", 10180001),
+    ("FIRE_WIND", "火", "风", "亚瑟们-Boys-", 10211001),
+    ("WIND_LIGHT", "风", "光", "乌莎哈-恶梦-", 10186004),
+    ("FIRE_LIGHT", "火", "光", "乌莎哈-战姬-", 10261005),
+    ("ICE_DARK", "冰", "暗", "法莎莉雅", 10181070),
+    ("FIRE_DARK", "火", "暗", "橄榄石", 10117036),
+    ("ICE_WIND", "冰", "风", "黑翼的芬瓦尔", 10174073),
+    ("LIGHT_DARK", "光", "暗", "妮妙", 10255001),
+    ("ICE_LIGHT", "冰", "光", "贝托尔", 10200010),
+    ("WIND_DARK", "风", "暗", "盗贼＆歌姬亚瑟", 10164052),
+    ("FIRE_ICE", "火", "冰", "歌姬亚瑟（纳凉）", 10144031),
+    ("FIRE_WIND", "火", "风", "歌姬亚瑟（花月）", 10137006),
 )
 GUARDS = {"FIRE": "WIND", "ICE": "FIRE", "WIND": "ICE", "LIGHT": "DARK", "DARK": "LIGHT"}
 WEAKNESS_TARGETS = (
@@ -294,9 +294,9 @@ def build(source, output, asset_map_path=None):
     for combination_index, combination in enumerate(COMBINATIONS):
         attribute, first_name, second_name, character, source_card_id = combination
         art_card = cards_by_id[str(source_card_id)][0]
-        require(art_card[50] == art_card[52] == str(source_card_id) and
-                {f"chr10_{source_card_id}", f"chr20_{source_card_id}"} <= asset_names,
+        require({f"chr10_{art_card[50]}", f"chr20_{art_card[52]}"} <= asset_names,
                 f"Card artwork is unavailable: {source_card_id}")
+        variant = combination_index // 5
         attributes = attribute.split("_")
         fusion = sum(1 << mod2.ATTRIBUTES.index(item) for item in attributes)
         family_id = min(CARD_IDS) + combination_index
@@ -322,7 +322,8 @@ def build(source, output, asset_map_path=None):
             source_normal = skill_sets[normal_source[38]][0]
             normal = source_normal.copy()
             normal_roles = role_sets[normal[49]]
-            normal[0], normal[14], normal[49] = str(normal_id), "9", str(normal_id)
+            cost = "5" if variant == 2 and job != 0 else "9"
+            normal[0], normal[14], normal[49] = str(normal_id), cost, str(normal_id)
             normal[11] = attribute
             normal[3] = normal[3].replace(
                 f"{first_name}属性", f"{first_name}{second_name}属性")
@@ -335,14 +336,13 @@ def build(source, output, asset_map_path=None):
                         role[20 + slot] = attribute
                 additions["skill_role_player.csv"].append(role)
 
-            variant = combination_index // 5
             active_branches, blessing, active_target, category, call_kind = effects_for(
                 job, variant, attribute, templates, attack_visuals)
             active_base = (skill_sets[job_card[39]][0] if category[0] == "ATTACK" else source_normal).copy()
             active_base[1] = active_base[2] = "圣王／" + character
             active_base[7], active_base[10], active_base[13] = category
             active_base[11], active_base[12] = attribute, JOBS[job]
-            active_base[14], active_base[19] = "9", active_target
+            active_base[14], active_base[19] = cost, active_target
             active_text, call_text = description(examples, job, variant, attribute, active_branches[0][0], blessing)
             active_slots = [len(payload) for payload, _ in active_branches]
             if blessing:
@@ -380,8 +380,7 @@ def build(source, output, asset_map_path=None):
 
             card = holy_card.copy()
             card[0] = card[1] = str(card_id)
-            support_family_id = min(CARD_IDS) + job * 15
-            card[2], card[3] = str(family_id), str(support_family_id)
+            card[2], card[3] = str(family_id), str(card_id)
             card[4], card[5] = art_card[4], NAME_PREFIX + character
             card[38:44] = [str(normal_id), str(active_id), "", *(str(ex_id + tier) for tier in range(3))]
             card[44], card[45], card[46] = str(call_id) if blessing else "", "", str(passive_id)
@@ -393,7 +392,7 @@ def build(source, output, asset_map_path=None):
 
             template = copy.deepcopy(holy_runtime)
             template.update(card_id=card_id, name=NAME_PREFIX + character,
-                            same_card_id=family_id, same_support_card_id=support_family_id,
+                            same_card_id=family_id, same_support_card_id=card_id,
                             fusion_attributes=fusion, acquisition_text="运营发放")
             runtime["card_templates"].append(template)
             rank = copy.deepcopy(runtime["deck_rank_policy"]["cards"][str(job_template_id)])
@@ -403,6 +402,8 @@ def build(source, output, asset_map_path=None):
             runtime["card_sell_extract"]["base_rarities"][str(family_id)] = holy_runtime["rarity_rank"]
             card_report.append({"card_id": card_id, "job": JOBS[job], "combination": combination_index + 1,
                                 "attribute": attribute, "source_card_id": source_card_id,
+                                "artwork_id": int(art_card[50]), "thumbnail_id": int(art_card[52]),
+                                "cost": int(cost),
                                 "skill_id": active_id, "normal_skill_id": normal_id,
                                 "normal_source_skill_id": int(normal_source[38]), "passive_id": passive_id,
                                 "call_id": call_id if blessing else 0, "ex_skill_ids": [ex_id, ex_id + 1, ex_id + 2],

@@ -49,8 +49,14 @@ class Dual9CGeneratedTests(unittest.TestCase):
             job, combination = divmod(index, 15)
             card = self.cards[str(card_id)][0]
             self.assertEqual(card[2], str(min(patch.CARD_IDS) + combination))
-            self.assertEqual(card[3], str(min(patch.CARD_IDS) + job * 15))
+            self.assertEqual(card[3], str(card_id))
+            self.assertEqual(templates[card_id]["same_support_card_id"], card_id)
             self.assertEqual(card[5], patch.NAME_PREFIX + patch.COMBINATIONS[combination][3])
+            art_source = self.cards[str(patch.COMBINATIONS[combination][4])][0]
+            self.assertEqual(card[50:55], art_source[50:55])
+            self.assertEqual(card[58:68] + card[76:107], art_source[58:68] + art_source[76:107])
+            self.assertEqual((self.receipt["cards"][index]["artwork_id"], self.receipt["cards"][index]["thumbnail_id"]),
+                             (int(art_source[50]), int(art_source[52])))
             self.assertEqual(card[14], "4000")
             self.assertEqual(card[68], "20020014")
             variant = combination // 5
@@ -62,7 +68,9 @@ class Dual9CGeneratedTests(unittest.TestCase):
             normal = self.skills[card[38]][0]
             active_branches = self.skills[card[39]]
             active = active_branches[0]
-            self.assertEqual((normal[14], active[14]), ("9", "9"))
+            cost = "5" if job != 0 and variant == 2 else "9"
+            self.assertEqual(normal[14], cost)
+            self.assertTrue(all(branch[14] == cost for branch in active_branches))
             call_branches = self.skills[card[44]] if has_blessing else []
             count = 5 if (job, variant) in WEAK_VARIANTS else 1
             mirror = has_blessing and count == 1

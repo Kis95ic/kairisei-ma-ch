@@ -42,8 +42,8 @@ func TestSanqianRuntimeIdentity(t *testing.T) {
 	}
 	for id := 99873001; id <= 99873020; id++ {
 		card, ok := cards[id]
-		job, element := (id-99873001)/5, (id-99873001)%5
-		if !ok || card.Name != "圣王型 三千灵变" || card.LevelMax != 80 || card.RarityRank != 7 || card.SameCardID != 99873001 || card.SameSupportCardID != 99873001+job*5 || card.FusionAttributes != 1<<element {
+		element := (id - 99873001) % 5
+		if !ok || card.Name != "圣王型 三千灵变" || card.LevelMax != 80 || card.RarityRank != 7 || card.SameCardID != 99873001 || card.SameSupportCardID != id || card.FusionAttributes != 1<<element {
 			t.Fatalf("invalid new template: %+v", card)
 		}
 		for _, level := range []int{1, 80} {

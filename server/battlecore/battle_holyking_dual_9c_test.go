@@ -33,9 +33,13 @@ func TestHolyKingDual9C(t *testing.T) {
 			if len(attributes) != 2 {
 				t.Fatalf("expected two ordered attributes, got %v", attributes)
 			}
+			wantCost := 9
+			if job != 0 && variant == 2 {
+				wantCost = 5
+			}
 			for arthur := 1; arthur <= 4; arthur++ {
 				skill, _, err := catalog.CardSkill(id, arthur)
-				if err != nil || skill.Cost != 9 || skill.Attribute != strings.Join(attributes, "_") {
+				if err != nil || skill.Cost != wantCost || skill.Attribute != strings.Join(attributes, "_") {
 					t.Fatalf("job %d card cost and attributes: %+v %v", arthur, skill, err)
 				}
 			}

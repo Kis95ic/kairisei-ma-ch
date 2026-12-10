@@ -36,10 +36,38 @@ COMBINATIONS = (
     ("FIRE_WIND", "火", "风", "毛毛", 99968038),
 )
 GUARDS = {"FIRE": "WIND", "ICE": "FIRE", "WIND": "ICE", "LIGHT": "DARK", "DARK": "LIGHT"}
+WEAKNESS_TARGETS = (
+    ("FIRE", "ICE", "FREEZE"),
+    ("ICE", "WIND", "BLEED"),
+    ("WIND", "FIRE", "BURN"),
+    ("LIGHT", "DARK", "POISON"),
+    ("DARK", "LIGHT", "ELECTRIC"),
+)
+WEAKNESS_SKILLS = {(0, 2), (2, 1), (2, 2), (3, 1)}
 
 
 def level_growth(value):
     return mod2.growth(value, max_level=MAX_LEVEL)
+
+
+def description_value(role):
+    """Return the native description index and the base and growth it formats."""
+    function = role[8]
+
+    def param(index):
+        return int(role[20 + index])
+
+    if function in {"ATTACK_AA", "HEAL_FIXED"}:
+        return 1, param(0), param(1) // 1000
+    if function == "PARAM_LIMIT_BREAK_FIXED":
+        return 1, param(3) // 1000, param(4) // 1000
+    if function in {"ATK_UP_BY_SELF_PARAM", "DEF_UP_BY_SELF_PARAM", "ATK_BREAK_BY_SELF_PARAM"}:
+        return 2, 0, param(5)
+    if function == "ENCHANT":
+        return 1, param(1), param(4)
+    if function in {"ATTR_DEF_UP", "ATTR_DEF_DOWN", *(row[2] for row in WEAKNESS_TARGETS)}:
+        return 2, param(3), param(4) // 1000
+    return None
 
 
 def description(examples, job, variant, attribute, active, blessing):
@@ -56,28 +84,35 @@ def description(examples, job, variant, attribute, active, blessing):
         text = text.replace(token, value)
 
     def render(section, roles):
-        # Each value refers to a slot and a parameter in that slot.
-        samples = {
-            "ATTACK_AA": (450000, 1),
-            "PARAM_LIMIT_BREAK_FIXED": (100000, 1),
-            "HEAL_FIXED": (100000, 1),
-            "ATTR_DEF_UP": (120000, 2),
-            "ATTR_DEF_DOWN": (1200000, 2),
-            "ENCHANT": (1200000, 1),
-            "DEF_UP_BY_SELF_PARAM": (50000, 2),
-            "ATK_UP_BY_SELF_PARAM": (50000, 2),
-            "ATK_BREAK_BY_SELF_PARAM": (50000, 2),
-        }
         for index, role in enumerate(roles):
-            sample = samples.get(role[8])
+            sample = description_value(role)
             if sample:
-                value, parameter = sample
+                parameter, base, growth = sample
+                value = base + growth * MAX_LEVEL
                 section = section.replace(f"{value}点", f"{{{index * 10 + parameter}}}点", 1)
         require(not re.search(r"\d{5,}点", section), "Missing level-dependent description parameter")
-        return section
+        return section.replace("\n", "<br>")
 
-    main, call = text.split("\n━━祝福━━\n")
-    return render(main, active).replace("\n", "<br>"), render(call, blessing).replace("\n", "<br>")
+    main, _, call = text.partition("\n━━祝福━━\n")
+    require(bool(call) == bool(blessing), "Description and CALL disagree")
+    return render(main, active), render(call, blessing)
+
+
+def inline_bless_description(call_text, blessing, active_branches):
+    # Original 11110942 and 13206172 use BLESS p3–p6 and description indices 7–8.
+    references = list(dict.fromkeys(re.findall(r"\{(\d+)\}", call_text)))
+    require(len(references) <= 2, "Too many native BLESS display values")
+    parameters = []
+    for reference in references:
+        index, parameter = divmod(int(reference), 10)
+        display, base, growth = description_value(blessing[index])
+        require(parameter == display, "Unexpected CALL display parameter")
+        parameters.extend((str(base), str(growth)))
+    for roles, _ in active_branches:
+        require(roles[-1][8] == "BLESS", "Expected BLESS at the end of active roles")
+        roles[-1][23:23 + len(parameters)] = parameters
+    offset = (len(active_branches[0][0]) - 1) * 10
+    return re.sub(r"\{(\d+)\}", lambda m: f"{{{offset + 7 + references.index(m[1])}}}", call_text)
 
 
 def effects_for(job, variant, attribute, templates, attack_visuals):
@@ -95,8 +130,8 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
         return role("PARAM_LIMIT_BREAK_FIXED", "FRIEND_ALL", 3, parameter, 1,
                     start * 1000, growth * 1000, 0)
 
-    def hp_scaled(function, target, parameters):
-        return [role(function, target, 3, parameter, "HP", 500, 0, 625, 0)
+    def scaled_pair(function, target, parameters, source="HP", rate=500, amount=50000):
+        return [role(function, target, 3, parameter, source, rate, 0, amount // MAX_LEVEL, 0)
                 for parameter in parameters]
 
     def resistance(function, target, attributes, amount):
@@ -107,33 +142,35 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
     elements = attribute.split("_")
     down = resistance("ATTR_DEF_DOWN", "ENEMY_ALL", elements, 1200000)
     guard = resistance("ATTR_DEF_UP", "FRIEND_ALL", [GUARDS[e] for e in elements], 120000)
-    defense = hp_scaled("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"))
-    debuff = hp_scaled("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", ("ATK", "INT"))
-    support = hp_scaled("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", ("ATK", "INT"))
-    physical_limit, magic_limit = limit("ATK"), limit("INT")
-    double_limit = [physical_limit, magic_limit]
-    enchant = role("ENCHANT", "FRIEND_ALL", 3, 0, 1000, 0, 15000, attribute)
-    poison = role("POISON", "ENEMY_ALL", 4, 100, 0, 0, 0, 48000, 0, "INT")
-    extend = role("DOT_VALUE_UP", "ENEMY_ALL", 1, 200, 0, 0, 0, "POISON")
-    boost = role("DAMAGE_BOOST", "FRIEND_ALL", 3, 200, 0, 0, 0, attribute, "ALL", 0, 0)
+    attacks = ("ATK", "INT")
+    defense = scaled_pair("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"))
+    debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, amount=30000)
+    magic_debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, "INT", 150, 30000)
+    support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks)
+    bless_support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks, rate=250, amount=30000)
+    physical_limit = limit("ATK")
+    double_limit = [physical_limit, limit("INT")]
+    boost = [role("DAMAGE_BOOST_COUNT2", "FRIEND_ALL", 3, 10, 200, 0, attribute, kind)
+             for kind in ("PHYSICS", "MAGIC")]
     gauge = role("BURST_GAUGE_QUICK_UP", "FRIEND_ALL", 30, 0)
     heat = mod2.heat_reduction(templates)
-    heal_base, heal_growth = level_growth(100000)
+    heal_base, heal_growth = level_growth(200000)
     heal = role("HEAL_FIXED", "FRIEND_ALL", heal_base, heal_growth * 1000, 0, 0, "MND")
-    critical = role("CRITICAL_DAMAGE_BOOST", "FRIEND_ALL", 1, 150)
+    critical = role("CRITICAL_DAMAGE_BOOST", "FRIEND_ALL", 2, 150)
+    singer_gauge = role("BURST_GAUGE_QUICK_UP", "FRIEND_ALL", 50, 0)
+    mark = role("WEAKNESS", "SELECT", 3, 1200, 0)
+    has_blessing = (job, variant) != (3, 2)
 
-    main_effects = (
-        (double_limit, down, [enchant, poison]),
-        (defense + [physical_limit], down + [physical_limit], defense + [boost, gauge]),
-        ([magic_limit, enchant], down, debuff + [gauge, enchant]),
-        (double_limit + [enchant], [enchant, poison, extend], [heal, critical] + support),
-    )[job][variant]
-    call_effects = (
-        ([poison, extend], double_limit, double_limit),
-        (guard, defense, [boost, enchant]),
-        ([poison, extend], [magic_limit, poison], down),
-        (support, double_limit, down),
-    )[job][variant]
+    def main_effects(weakness, dot):
+        weak_down = resistance("ATTR_DEF_DOWN", "ENEMY_ALL", [weakness], 1200000)
+        enchant = role("ENCHANT", "FRIEND_ALL", 3, 0, 1000, 0, 15000, weakness)
+        ailment = role(dot, "ENEMY_ALL", 3, 100, 0, 0, 375000, 16000, 0, "INT")
+        return (
+            (double_limit, down, [enchant] + weak_down),
+            (defense + [physical_limit], down + [physical_limit], defense + boost),
+            (magic_debuff, [ailment], [mark] + debuff + [ailment]),
+            (double_limit + [heal], weak_down + [enchant, singer_gauge], [heal] + support + [critical, singer_gauge]),
+        )[job][variant]
 
     kind = "PHYSICS" if job == 1 or (job == 0 and variant == 2) else "MAGIC"
     piercing = job == 0 or (job == 2 and variant != 2)
@@ -141,22 +178,33 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
         target = "ENEMY_ALL" if variant == 0 else "ENEMY_ONE"
         category = ("ATTACK", "ATTACK" if kind == "PHYSICS" else "SORCERY", kind)
         operators = [role("ATK_OP_PIERCING", "SELECT", 100, 0)] if piercing else []
-        active = operators + [attack(kind, "SELECT", 100 if piercing else 20)] + main_effects
+        opening = operators + [attack(kind, "SELECT", 100 if piercing else 20)]
     else:
         target, category = (
             (None, None), ("USER_ALL", ("DEF_UP", "DEFENSE", "PHYSICS")),
-            ("ENEMY_ALL", ("PARAM_DOWN", "JAMMING", "MAGIC")),
+            ("ENEMY_ONE", ("PARAM_DOWN", "JAMMING", "MAGIC")),
             ("USER_ALL", ("HEAL", "RECOVERY", "MAGIC")),
         )[job]
-        active = main_effects
-    active = active + [role("BLESS", "SELF", 4, 0, 1)]
-    blessing = [attack(kind, "ENEMY_ALL", 20)] + call_effects
-    calls = [(blessing + [gauge, heat], [])]
-    if (job, variant) == (1, 2):
-        calls = [(blessing + [gauge], []), (blessing + [heat], [mod2.HEAT_CONDITION])]
-    require(len(active) == 5 and all(len(roles) == (4 if len(calls) == 2 else 5) for roles, _ in calls),
+        opening = []
+    targets = WEAKNESS_TARGETS if (job, variant) in WEAKNESS_SKILLS else WEAKNESS_TARGETS[:1]
+    active_branches = []
+    for index, (enemy, weakness, dot) in enumerate(targets):
+        payload = opening + main_effects(weakness, dot)
+        if has_blessing:
+            payload.append(role("BLESS", "SELF", 4, 0, 1))
+        active_branches.append((payload, [("TARGET_ATTR", enemy)] if index else []))
+
+    call_effects = (
+        (bless_support, double_limit, bless_support),
+        (guard, defense, double_limit),
+        (bless_support, double_limit, down),
+        (support, double_limit, []),
+    )[job][variant]
+    blessing = [attack(kind, "ENEMY_ALL", 20)] + call_effects + [gauge, heat] if has_blessing else []
+    count = 4 if (job, variant) == (2, 1) else 5
+    require(all(len(roles) == count for roles, _ in active_branches) and len(blessing) in {0, 5},
             f"Unexpected slots for {JOBS[job]} {'ABC'[variant]}")
-    return active, calls, target, category, kind
+    return active_branches, blessing, target, category, kind
 
 def build(source, output, asset_map_path=None):
     source, output = source.resolve(), output.resolve()
@@ -288,47 +336,41 @@ def build(source, output, asset_map_path=None):
                 additions["skill_role_player.csv"].append(role)
 
             variant = combination_index // 5
-            active_payload, calls, active_target, category, call_kind = effects_for(
+            active_branches, blessing, active_target, category, call_kind = effects_for(
                 job, variant, attribute, templates, attack_visuals)
             active_base = (skill_sets[job_card[39]][0] if category[0] == "ATTACK" else source_normal).copy()
             active_base[1] = active_base[2] = "圣王／" + character
             active_base[7], active_base[10], active_base[13] = category
             active_base[11], active_base[12] = attribute, JOBS[job]
             active_base[14], active_base[19] = "9", active_target
-            main_text, call_text = description(examples, job, variant, attribute, active_payload, calls[0][0])
-            # The parent tooltip reads the CALL values from its RANDOM 0 branch.
-            active_text = main_text + "<br>━━祝福━━<br>" + re.sub(
-                r"\{(\d+)\}", lambda m: "{" + str(int(m[1]) + 50) + "}", call_text)
+            active_text, call_text = description(examples, job, variant, attribute, active_branches[0][0], blessing)
+            active_slots = [len(payload) for payload, _ in active_branches]
+            if blessing:
+                if (job, variant) in WEAKNESS_SKILLS:
+                    call_preview = inline_bless_description(call_text, blessing, active_branches)
+                else:
+                    # The parent tooltip reads the CALL values from its RANDOM 0 branch.
+                    call_preview = re.sub(r"\{(\d+)\}", lambda m: f"{{{int(m[1]) + 50}}}", call_text)
+                    active_branches.append((blessing, [("RANDOM", 0)]))
+                active_text += "<br>━━祝福━━<br>" + call_preview
             active_visual = (attack_visuals[category[2]] if category[0] == "ATTACK" else
                              normal_roles[0])
-            active_row, active_roles = emit(
-                active_base, active_id, active_id, 0, active_payload, [], active_text,
-                active_visual, display_for(active_payload))
-            active_rows = [active_row]
-            call_base = active_base.copy()
-            call_base[1] = call_base[2] = character + "祝福"
-            call_base[7], call_base[10], call_base[13] = (
-                "ATTACK", "ATTACK" if call_kind == "PHYSICS" else "SORCERY", call_kind)
-            call_base[14], call_base[19] = "0", "ENEMY_ALL"
-            call_rows, call_roles = [], []
-            for branch, (payload, conditions) in enumerate(calls):
-                skill, roles = emit(call_base, call_id, call_id + branch, branch, payload,
-                                    conditions, call_text if branch == 0 else "",
-                                    attack_visuals[call_kind],
-                                    display_for(payload))
-                if branch == 0:
-                    skill[28:36] = ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""]
-                call_rows.append(skill)
-                call_roles.extend(roles)
-            display_rows, display_roles = emit(
-                active_base, active_id, active_id + 1, len(active_rows), calls[0][0], [("RANDOM", 0)], "",
-                active_visual, display_for(calls[0][0]))
-            active_rows.append(display_rows)
-            active_roles.extend(display_roles)
-            additions["skill_player.csv"].extend(active_rows)
-            additions["skill_role_player.csv"].extend(active_roles)
-            additions["skill_player.csv"].extend(call_rows)
-            additions["skill_role_player.csv"].extend(call_roles)
+            for branch, (payload, conditions) in enumerate(active_branches):
+                skill, roles = emit(active_base, active_id, active_id + branch, branch, payload,
+                                    conditions, active_text if branch == 0 else "", active_visual, display_for(payload))
+                additions["skill_player.csv"].append(skill)
+                additions["skill_role_player.csv"].extend(roles)
+            if blessing:
+                call_base = active_base.copy()
+                call_base[1] = call_base[2] = character + "祝福"
+                call_base[7], call_base[10], call_base[13] = (
+                    "ATTACK", "ATTACK" if call_kind == "PHYSICS" else "SORCERY", call_kind)
+                call_base[14], call_base[19] = "0", "ENEMY_ALL"
+                skill, roles = emit(call_base, call_id, call_id, 0, blessing, [], call_text,
+                                    attack_visuals[call_kind], display_for(blessing))
+                skill[28:36] = ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""]
+                additions["skill_player.csv"].append(skill)
+                additions["skill_role_player.csv"].extend(roles)
 
             passive_visual = support_role_sets[passive_base[49]][0]
             passive, passive_roles, passive_slots = build_passive(
@@ -342,7 +384,7 @@ def build(source, output, asset_map_path=None):
             card[2], card[3] = str(family_id), str(support_family_id)
             card[4], card[5] = art_card[4], NAME_PREFIX + character
             card[38:44] = [str(normal_id), str(active_id), "", *(str(ex_id + tier) for tier in range(3))]
-            card[44], card[45], card[46] = str(call_id), "", str(passive_id)
+            card[44], card[45], card[46] = str(call_id) if blessing else "", "", str(passive_id)
             card[50:55], card[58:107] = art_card[50:55], art_card[58:107]
             card[68:76] = [mod2.HOLY_KING_TAG] + [""] * 7
             if len(card) > 114:
@@ -363,9 +405,9 @@ def build(source, output, asset_map_path=None):
                                 "attribute": attribute, "source_card_id": source_card_id,
                                 "skill_id": active_id, "normal_skill_id": normal_id,
                                 "normal_source_skill_id": int(normal_source[38]), "passive_id": passive_id,
-                                "call_id": call_id, "ex_skill_ids": [ex_id, ex_id + 1, ex_id + 2],
-                                "active_slots": [len(active_payload)],
-                                "call_slots": [len(payload) for payload, _ in calls],
+                                "call_id": call_id if blessing else 0, "ex_skill_ids": [ex_id, ex_id + 1, ex_id + 2],
+                                "active_slots": active_slots,
+                                "call_slots": [len(blessing)] if blessing else [],
                                 "passive_slots": passive_slots})
 
     all_skill_rows = tables["skill_player.csv"] + tables["support_skill.csv"]
@@ -450,7 +492,9 @@ def display_for(payload):
     for index, role in enumerate(payload):
         if role[8] == "ATTACK_AA":
             return index * 10 + 1
-    return 2 if payload[0][8] in {"ATK_BREAK_BY_SELF_PARAM", "DEF_UP_BY_SELF_PARAM"} else 1
+        if role[8] in {"ATK_BREAK_BY_SELF_PARAM", "DEF_UP_BY_SELF_PARAM"}:
+            return index * 10 + 2
+    return 1
 
 
 def build_support_ex(base, source_roles, skill_id, attribute, job, tier):
@@ -458,9 +502,9 @@ def build_support_ex(base, source_roles, skill_id, attribute, job, tier):
     row[0] = row[49] = str(skill_id)
     row[11] = attribute
     percent = ((14, 18, 27) if job == 1 else (20, 26, 37))[tier]
-    dual_name = "".join(mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)] for a in attribute.split("_"))
-    effect = ("防御提升效果", "物理＆魔法伤害", "伤害提升效果", "伤害降低效果")[job]
-    row[3] = f"{dual_name}属性{effect}提升{percent}%"
+    dual_name = "/".join(f"{mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)]}属性" for a in attribute.split("_"))
+    effect = ("防御上升效果", "伤害", "伤害上升效果", "伤害下降效果")[job]
+    row[3] = f"{dual_name}{effect}{percent}%上升"
     roles = []
     for source in source_roles:
         role = source.copy()

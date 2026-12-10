@@ -64,32 +64,75 @@ func TestHolyKingDual9C(t *testing.T) {
 			if got := hits(rows); got != wantHits {
 				t.Fatalf("awakened skill hits %v, want %v", got, wantHits)
 			}
-			finalEqual(t, "registered blessing", len(e.players[0].BlessHolds), 1)
-			finalEqual(t, "duration", e.players[0].BlessHolds[0].Remaining, 4)
-			e.turnActions = append(e.turnActions,
-				battleAction{memberType: 1, sphereSlot: 1, skill: action.skill},
-				battleAction{memberType: 2, cardType: 2, skill: action.skill})
-			rows, err = e.executeBlessHolds("ENEMY_ACTION_END", 22)
-			if err != nil {
-				t.Fatal(err)
+			if job == 1 && variant == 2 {
+				finalEqual(t, "removed immediate sword gain", e.players[0].Burst, 0)
+				physical := countedDamageSnapshot(e.players[0].Effects, attributes[0], "PHYSICS")
+				magical := countedDamageSnapshot(e.players[0].Effects, attributes[1], "MAGIC")
+				for _, snapshot := range [][]battleEffect{physical, magical} {
+					finalEqual(t, "counted damage effects", len(snapshot), 1)
+					finalEqual(t, "counted damage duration", snapshot[0].Remaining, 3)
+					finalEqual(t, "tenth hit rate", countedDamageHitRate(snapshot, 9), 200)
+					finalEqual(t, "eleventh hit rate", countedDamageHitRate(snapshot, 10), 0)
+				}
 			}
-			finalEqual(t, "other player and Sphere excluded", finalHoldCount(rows), 0)
-			e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: 2})
-			e.turn++
-			e.tickBlessHolds()
-			finalEqual(t, "missed trigger consumed a turn", e.players[0].BlessHolds[0].Remaining, 3)
-			e.enemies[1].Trance.State = 2
-			gauge := e.players[0].Burst
-			rows, err = e.executeBlessHolds("ENEMY_ACTION_END", 22)
-			if err != nil {
-				t.Fatal(err)
+			if job == 3 && variant == 2 {
+				finalEqual(t, "CALL reference", card.CallSkillID, 0)
+				finalEqual(t, "registered blessing", len(e.players[0].BlessHolds), 0)
+				for _, player := range e.players {
+					finalEqual(t, "healed HP", player.HP, 100000)
+					for _, parameter := range []string{"ATK", "INT"} {
+						support := mod2Effect(t, player.Effects, "ATK_UP_BY_SELF_PARAM", parameter)
+						finalEqual(t, "level 40 support plus 50% of healed HP", support.Value, 75000)
+					}
+					critical := mod2Effect(t, player.Effects, "CRITICAL_DAMAGE_BOOST", "")
+					finalEqual(t, "critical damage above 150%", critical.Value, 150)
+					finalEqual(t, "critical duration", critical.Remaining, 2)
+					finalEqual(t, "immediate sword gain", player.Burst, 50)
+				}
+			} else {
+				finalEqual(t, "registered blessing", len(e.players[0].BlessHolds), 1)
+				finalEqual(t, "duration", e.players[0].BlessHolds[0].Remaining, 4)
+				e.turnActions = append(e.turnActions,
+					battleAction{memberType: 1, sphereSlot: 1, skill: action.skill},
+					battleAction{memberType: 2, cardType: 2, skill: action.skill})
+				rows, err = e.executeBlessHolds("ENEMY_ACTION_END", 22)
+				if err != nil {
+					t.Fatal(err)
+				}
+				finalEqual(t, "other player and Sphere excluded", finalHoldCount(rows), 0)
+				e.turnActions = append(e.turnActions, battleAction{memberType: 1, cardType: 2})
+				e.turn++
+				e.tickBlessHolds()
+				finalEqual(t, "missed trigger consumed a turn", e.players[0].BlessHolds[0].Remaining, 3)
+				e.enemies[1].Trance.State = 2
+				gauge := e.players[0].Burst
+				rows, err = e.executeBlessHolds("ENEMY_ACTION_END", 22)
+				if err != nil {
+					t.Fatal(err)
+				}
+				finalEqual(t, "two own cards trigger once", finalHoldCount(rows), 1)
+				if got := hits(rows); got != [2]int{7, 7} {
+					t.Fatalf("blessing hits %v, want [7 7]", got)
+				}
+				finalEqual(t, "ordinary enemy gauge", e.enemies[0].Trance.Value, 800)
+				finalEqual(t, "heated enemy gauge", e.enemies[1].Trance.Value, 600)
+				finalEqual(t, "blessing sword gain", e.players[0].Burst-gauge, 30)
+				if job == 1 && variant == 2 {
+					physical := countedDamageSnapshot(e.players[0].Effects, attributes[0], "PHYSICS")
+					magical := countedDamageSnapshot(e.players[0].Effects, attributes[1], "MAGIC")
+					finalEqual(t, "three physical uses left after blessing", countedDamageHitRate(physical, 2), 200)
+					finalEqual(t, "fourth remaining physical hit rate", countedDamageHitRate(physical, 3), 0)
+					finalEqual(t, "separate magic counter", countedDamageHitRate(magical, 9), 200)
+				}
+				for range 3 {
+					e.turn++
+					e.tickBlessHolds()
+				}
+				finalEqual(t, "blessing expired after four turns", len(e.players[0].BlessHolds), 0)
 			}
-			finalEqual(t, "two own cards trigger once", finalHoldCount(rows), 1)
-			if got := hits(rows); got != [2]int{7, 7} {
-				t.Fatalf("blessing hits %v, want [7 7]", got)
+			if job == 0 && variant == 2 || job == 2 && variant > 0 || job == 3 && variant == 1 {
+				checkDual9CSelectedWeakness(t, catalog, job, variant, id)
 			}
-			finalEqual(t, "heated enemy gauge", e.enemies[1].Trance.Value, 600)
-			finalEqual(t, "ordinary blessing sword gain", e.players[0].Burst-gauge, 30*boolInt(job != 1 || variant != 2))
 
 			for _, slot := range []int{1, 2} {
 				e, action := finalEngine(catalog, job*3, id, 1)
@@ -112,6 +155,57 @@ func TestHolyKingDual9C(t *testing.T) {
 					}
 				}
 				finalEqual(t, "independent passive cost", e.effectiveCardCost(owner, slot, 9), 9)
+			}
+		})
+	}
+}
+
+func checkDual9CSelectedWeakness(t *testing.T, catalog *CombatCatalog, job, variant, id int) {
+	t.Helper()
+	for _, matchup := range [][3]string{{"FIRE", "ICE", "FREEZE"}, {"ICE", "WIND", "BLEED"},
+		{"WIND", "FIRE", "BURN"}, {"LIGHT", "DARK", "POISON"}, {"DARK", "LIGHT", "ELECTRIC"},
+		{"FIRE_DARK", "LIGHT", "ELECTRIC"}} {
+		t.Run(matchup[0], func(t *testing.T) {
+			e, action := finalEngine(catalog, job*3, id, 80)
+			action.target = 6
+			e.enemies[0].Attribute = "WIND"
+			e.enemies[1].Attribute = matchup[0]
+			if _, err := e.executePlayerAction(action, map[string]int{action.skill.Attribute: 1}); err != nil {
+				t.Fatal(err)
+			}
+			for _, enemy := range e.enemies[:e.enemyCount] {
+				if job == 2 {
+					dot := mod2Effect(t, enemy.Effects, matchup[2], "")
+					finalEqual(t, "ailment duration", dot.Remaining, 3)
+					finalEqual(t, "ailment base power", dot.Parameters[1], 30000)
+					finalEqual(t, "ailment percent", dot.Parameters[2], 1600)
+				} else {
+					down := mod2Effect(t, enemy.Effects, "ATTR_DEF_DOWN", "")
+					if down.Attribute != matchup[1] || down.Value != 1200000 || down.Remaining != 3 {
+						t.Fatalf("enemy %d resistance effect: %+v", enemy.MemberType, down)
+					}
+				}
+			}
+			if job == 2 && variant == 2 {
+				if hasActiveCombatEffect(e.enemies[0].Effects, "WEAKNESS") {
+					t.Fatal("mark reached the unselected enemy")
+				}
+				mark := mod2Effect(t, e.enemies[1].Effects, "WEAKNESS", "")
+				finalEqual(t, "mark rate", mark.Rate, 1200)
+				finalEqual(t, "mark duration", mark.Remaining, 3)
+				for _, enemy := range e.enemies[:e.enemyCount] {
+					finalEqual(t, "physical attack after reduction", enemy.Attack, 65000)
+					finalEqual(t, "magical attack after reduction", enemy.Magic, 65000)
+				}
+				finalEqual(t, "removed immediate sword gain", e.players[0].Burst, 0)
+			}
+			if job != 2 {
+				for _, player := range e.players {
+					enchant := mod2Effect(t, player.Effects, "ENCHANT", "")
+					if enchant.Attribute != matchup[1] || enchant.Value != 1200000 || enchant.Remaining != 3 {
+						t.Fatalf("player %d enchant: %+v", player.MemberType, enchant)
+					}
+				}
 			}
 		})
 	}

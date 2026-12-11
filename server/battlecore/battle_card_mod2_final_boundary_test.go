@@ -16,7 +16,7 @@ func TestCardMod2FinalPercivalUsesCurrentHPQuarter(t *testing.T) {
 					if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 						t.Fatal(err)
 					}
-					bonus := 200*level + hp/4
+					bonus := 506*level + hp/4
 					for _, p := range e.players {
 						finalEqual(t, "current HP ATK", p.Attack, 10000+bonus)
 						finalEqual(t, "current HP INT", p.Magic, 10000+bonus)

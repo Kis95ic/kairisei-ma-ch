@@ -50,7 +50,7 @@ func TestCardMod2FinalThumbnailProducers(t *testing.T) {
 								want *= 2
 							}
 						case 10:
-							want = 200 * level
+							want = 506 * level
 						}
 						finalEqual(t, fmt.Sprintf("branch %d level %d thumbnail", branch, level), engine.cardDisplayPower(player, level, skill, roles), want)
 					}

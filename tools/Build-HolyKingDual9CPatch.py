@@ -144,14 +144,14 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
     guard = resistance("ATTR_DEF_UP", "FRIEND_ALL", [GUARDS[e] for e in elements], 120000)
     attacks = ("ATK", "INT")
     defense = scaled_pair("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"))
+    bless_defense = scaled_pair("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"), amount=30000)
     debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, amount=30000)
     magic_debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, "INT", 150, 30000)
     support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks)
     bless_support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks, rate=250, amount=30000)
     physical_limit = limit("ATK")
     double_limit = [physical_limit, limit("INT")]
-    boost = [role("DAMAGE_BOOST_COUNT2", "FRIEND_ALL", 3, 10, 200, 0, attribute, kind)
-             for kind in ("PHYSICS", "MAGIC")]
+    draw = role("DEAL_BONUS", "FRIEND_ALL", 4)
     gauge = role("BURST_GAUGE_QUICK_UP", "FRIEND_ALL", 30, 0)
     heat = mod2.heat_reduction(templates)
     heal_base, heal_growth = level_growth(200000)
@@ -167,7 +167,7 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
         ailment = role(dot, "ENEMY_ALL", 3, 100, 0, 0, 375000, 16000, 0, "INT")
         return (
             (double_limit, down, [enchant] + weak_down),
-            (defense + [physical_limit], down + [physical_limit], defense + boost),
+            (defense + [draw], down + [draw], defense + [gauge, draw]),
             (magic_debuff, [ailment], [mark] + debuff + [ailment]),
             (double_limit + [heal], weak_down + [enchant, singer_gauge], [heal] + support + [critical, singer_gauge]),
         )[job][variant]
@@ -182,7 +182,7 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
     else:
         target, category = (
             (None, None), ("USER_ALL", ("DEF_UP", "DEFENSE", "PHYSICS")),
-            ("ENEMY_ONE", ("PARAM_DOWN", "JAMMING", "MAGIC")),
+            ("ENEMY_ONE", ("PER_SUCCESS", "JAMMING", "MAGIC")),
             ("USER_ALL", ("HEAL", "RECOVERY", "MAGIC")),
         )[job]
         opening = []
@@ -196,7 +196,7 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
 
     call_effects = (
         (bless_support, double_limit, bless_support),
-        (guard, defense, double_limit),
+        (guard, bless_defense, double_limit),
         (bless_support, double_limit, down),
         (support, double_limit, []),
     )[job][variant]
@@ -491,7 +491,7 @@ def emit(base, skill_id, role_id, branch, payload, conditions, description, visu
 
 def display_for(payload):
     for index, role in enumerate(payload):
-        if role[8] == "ATTACK_AA":
+        if role[8] in {"ATTACK_AA", "WEAKNESS"}:
             return index * 10 + 1
         if role[8] in {"ATK_BREAK_BY_SELF_PARAM", "DEF_UP_BY_SELF_PARAM"}:
             return index * 10 + 2

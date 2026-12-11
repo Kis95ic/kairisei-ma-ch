@@ -76,7 +76,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             normal = self.skills[card[38]][0]
             original_normal = self.skills[source[38]][0]
             expected_normal = original_normal.copy()
-            expected_normal[0], expected_normal[14], expected_normal[49] = card[38], str((9, 7, 9, 5)[job]), card[38]
+            expected_normal[0], expected_normal[14], expected_normal[49] = card[38], str((9, 5, 9, 5)[job]), card[38]
             expected_normal[3] = expected_normal[3].replace("<br>初始抽牌", "")
             self.assertEqual(normal, expected_normal)
             expected_roles = []
@@ -97,7 +97,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             for skill_id in (card[38], card[39]):
                 for skill in self.skills[skill_id]:
                     with self.subTest(card=cid, skill=skill_id):
-                        self.assertEqual(int(skill[14]), (9, 7, 9, 5)[i // 5])
+                        self.assertEqual(int(skill[14]), (9, 5, 9, 5)[i // 5])
 
     def test_no_initial_draw_text_or_effect_on_new_cards(self):
         skills = {**self.skills, **self.passives}
@@ -130,7 +130,7 @@ class SanqianGeneratedTests(unittest.TestCase):
                     before.pop(field); after.pop(field)
                 self.assertEqual(before, after)
 
-    def test_slots_conditions_and_no_draw(self):
+    def test_slots_conditions_and_conditional_draw(self):
         for i, cid in enumerate(sorted(patch.CARD_IDS)):
             card = self.cards[str(cid)][0]
             active = self.skills[card[39]]
@@ -139,7 +139,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             self.assertEqual(active[1][36:39], ["SELF_OTHER_PLAY_ATTR", patch.mod2.ATTRIBUTES[i % 5], "1"])
             self.assertEqual(active[1][42:45], ["DECK_COMBO_COUNT", "4", "0"])
             slots = [len(self.roles[branch[49]]) for branch in active]
-            self.assertEqual(slots, [4, 5, 4, 5, 4] if job in (0, 2) else [5] * len(active))
+            self.assertEqual(slots, ([4, 5, 4, 5, 4], [4, 5], [4, 5, 4, 5, 4], [5, 5, 5])[job])
             self.assertEqual(self.receipt["cards"][i]["active_slots"], slots)
             if job in (0, 2):
                 self.assertEqual([int(branch[48]) for branch in active], list(range(5)))
@@ -148,7 +148,17 @@ class SanqianGeneratedTests(unittest.TestCase):
                 self.assertEqual(active[3][42:44], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
                 self.assertEqual(active[4][36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
                 self.assertEqual(active[4][42:45], ["DECK_COMBO_COUNT", "0", "3"])
-            if i // 5 == 0:
+            if job == 1:
+                for branch, skill in enumerate(active):
+                    roles = self.roles[skill[49]]
+                    self.assertEqual([r[8] for r in roles], ["ATTACK_AA", "ATTACK_BARRIER_APPOINT_ATTR",
+                                     "DAMAGE_BOOST_COUNT2", "DAMAGE_BOOST_COUNT2"] + ["DEAL_BONUS"] * branch)
+                    self.assertEqual(roles[1][23:26], ["3", "ALL", patch.mod2.GUARDS[i % 5]])
+                    for kind, role in zip(("PHYSICS", "MAGIC"), roles[2:4], strict=True):
+                        self.assertEqual(role[20:26], ["3", "10", "200", "0", patch.mod2.ATTRIBUTES[i % 5], kind])
+                    if branch:
+                        self.assertEqual((roles[-1][9], roles[-1][20]), ("FRIEND_ALL", "4"))
+            if job == 0:
                 self.assertNotIn("ENCHANT", {r[8] for s in active for r in self.roles[s[49]]})
             passive = self.passives[card[46]]
             self.assertEqual(self.receipt["cards"][i]["passive_slots"], [2, 5])
@@ -176,7 +186,7 @@ class SanqianGeneratedTests(unittest.TestCase):
                 attack=next(r for r in roles if r[8]=="ATTACK_AA")
                 self.assertEqual(attack[30],"100" if job in (0,2) else "20")
                 self.assertEqual(int(attack[22]),25000 if job==1 else 20000)
-                self.assertEqual(native_thumbnail_value(attack,1,80),350000 if job==1 else 450000)
+                self.assertEqual(native_thumbnail_value(attack,1,80),450000)
                 modifiers=[r for r in roles if r[8]=="ATK_OP_DAMAGE_INCREASE"]
                 self.assertEqual(len(modifiers),1 if job in (0,2) and strong else 0)
                 if modifiers:
@@ -197,7 +207,7 @@ class SanqianGeneratedTests(unittest.TestCase):
     def test_native_description_parameters(self):
         expected = [
             {12: (1200000,80),21: (450000,80),31: (50,0)},
-            {12: (30000,80),21: (400000,80),31: (350000,80),41: (20,0),62: (120000,80),71: (1200000,80),91: (30,0)},
+            {1: (450000,80)},
             {12: (1200000,80),21: (450000,80),31: (50,0)},
             {1: (50000,80),21: (100000,80),51: (100000,80),71: (250000,80),101: (30,0)},
         ]

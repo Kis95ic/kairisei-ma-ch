@@ -68,15 +68,19 @@ func TestHolyKingDual9C(t *testing.T) {
 			if got := hits(rows); got != wantHits {
 				t.Fatalf("awakened skill hits %v, want %v", got, wantHits)
 			}
-			if job == 1 && variant == 2 {
-				finalEqual(t, "removed immediate sword gain", e.players[0].Burst, 0)
-				physical := countedDamageSnapshot(e.players[0].Effects, attributes[0], "PHYSICS")
-				magical := countedDamageSnapshot(e.players[0].Effects, attributes[1], "MAGIC")
-				for _, snapshot := range [][]battleEffect{physical, magical} {
-					finalEqual(t, "counted damage effects", len(snapshot), 1)
-					finalEqual(t, "counted damage duration", snapshot[0].Remaining, 3)
-					finalEqual(t, "tenth hit rate", countedDamageHitRate(snapshot, 9), 200)
-					finalEqual(t, "eleventh hit rate", countedDamageHitRate(snapshot, 10), 0)
+			if job == 1 {
+				for _, player := range e.players {
+					finalEqual(t, "extra draw", mod2Effect(t, player.Effects, "DEAL_BONUS", "").Value, 4)
+					finalEqual(t, "immediate sword gain", player.Burst, 30*boolInt(variant == 2))
+					finalEqual(t, "initial attack limit", player.LimitAttack, 99999)
+					finalEqual(t, "initial magic limit", player.LimitMagic, 99999)
+					if variant != 1 {
+						for _, parameter := range []string{"DEF", "MDEF"} {
+							buff := mod2Effect(t, player.Effects, "DEF_UP_BY_SELF_PARAM", parameter)
+							finalEqual(t, "level 40 defense plus 50% current HP", buff.Value, 30000)
+							finalEqual(t, "defense duration", buff.Remaining, 3)
+						}
+					}
 				}
 			}
 			if job == 3 && variant == 2 {
@@ -121,12 +125,20 @@ func TestHolyKingDual9C(t *testing.T) {
 				finalEqual(t, "ordinary enemy gauge", e.enemies[0].Trance.Value, 800)
 				finalEqual(t, "heated enemy gauge", e.enemies[1].Trance.Value, 600)
 				finalEqual(t, "blessing sword gain", e.players[0].Burst-gauge, 30)
-				if job == 1 && variant == 2 {
-					physical := countedDamageSnapshot(e.players[0].Effects, attributes[0], "PHYSICS")
-					magical := countedDamageSnapshot(e.players[0].Effects, attributes[1], "MAGIC")
-					finalEqual(t, "three physical uses left after blessing", countedDamageHitRate(physical, 2), 200)
-					finalEqual(t, "fourth remaining physical hit rate", countedDamageHitRate(physical, 3), 0)
-					finalEqual(t, "separate magic counter", countedDamageHitRate(magical, 9), 200)
+				if job == 1 {
+					for _, player := range e.players {
+						switch variant {
+						case 1:
+							for _, parameter := range []string{"DEF", "MDEF"} {
+								buff := mod2Effect(t, player.Effects, "DEF_UP_BY_SELF_PARAM", parameter)
+								finalEqual(t, "level 40 blessing defense plus 50% current HP", buff.Value, 20000)
+								finalEqual(t, "blessing defense duration", buff.Remaining, 3)
+							}
+						case 2:
+							finalEqual(t, "blessing attack limit", player.LimitAttack, 149999)
+							finalEqual(t, "blessing magic limit", player.LimitMagic, 149999)
+						}
+					}
 				}
 				for range 3 {
 					e.turn++

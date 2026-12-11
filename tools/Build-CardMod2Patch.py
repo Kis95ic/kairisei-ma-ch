@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="114d912d89b2d94276bb524645fed78e8af66ea958efdab85574b661cf951010"
+SPEC_SHA256="fb58895f8fb43838cd1009fad8f663aee3506655200a190e9671ef5dd9ea8461"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -27,6 +27,7 @@ THUMBNAIL_EFFECTS=(("ATTACK_AA",1),("ATTR_DEF_DOWN",2),("PARAM_LIMIT_BREAK_FIXED
                    ("REGENERATE_FIXED",1),("ATK_UP_BY_SELF_PARAM",2),("BURST_GAUGE_QUICK_UP",1))
 DOT_FUNCTIONS=("BURN","FREEZE","BLEED","ELECTRIC","POISON")
 HEAT_CONDITION=("ENEMY_TRANCE_GAUGE_STATE","TRANCE")
+SELF_SCALED_GROWTH=506
 
 def require(ok,message):
     if not ok: raise ValueError(message)
@@ -182,7 +183,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
         b,q=growth(1000000)
         for count,rate in ((1,15),(2,18),(3,21)):
             effects=[r("COVERING","SELF",1,900,0,"NULL","ALL"),r("ATTACK_BARRIER_APPOINT_ATTR","FRIEND_ALL",3,b,q,3,"ALL",guard)]
-            effects+=scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"INT",rate,100,2)+[bless()]
+            effects+=scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"INT",rate,SELF_SCALED_GROWTH,3)+[bless()]
             add(effects,[("SELF_PLAY_COST_NUM",0,0,count,0)] if count>1 else [])
     elif family==4:
         for heated in (False,True):
@@ -191,7 +192,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
                 add([r("ATTR_CUT_ATTACK","FRIEND_ALL",1,0,rate*10,0,guard,"ALL"),enchant(400000,n),resist("ATTR_DEF_UP",res),gauge_or_heat(heated),r("DEAL_BONUS","FRIEND_ALL",4)],cond)
     elif family==5:
         for rich in (False,True):
-            effects=[gauge(30)]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",15,100,3)
+            effects=[gauge(30)]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",15,SELF_SCALED_GROWTH,3)
             augments=counted("FRIEND_ALL")
             if rich:
                 add(effects+augments[:1]+[r("CARD_TOKEN","SELECT",0,1,token_id)],[("TARGET_JOB_TYPE","MILLIONAIRE")])
@@ -199,12 +200,12 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
                 add(effects+augments)
     elif family==6:
         for strong,heated,cond in cooperative_variants(two,chain4):
-            effects=[r("WEAKNESS","SELECT",99,1200,0)]+scaled("ATK_BREAK_BY_SELF_PARAM","ENEMY_ALL" if strong else "SELECT",("ATK","INT"),"INT",18 if strong else 15,100,99)
+            effects=[r("WEAKNESS","SELECT",99,1200,0)]+scaled("ATK_BREAK_BY_SELF_PARAM","ENEMY_ALL" if strong else "SELECT",("ATK","INT"),"INT",18 if strong else 15,SELF_SCALED_GROWTH,99)
             add(effects+[apply_dot(4,4800),gauge_or_heat(heated)],cond)
     elif family==8:
         for strong,heated,cond in cooperative_variants(attr_two,chain4):
             n=3 if strong else 1
-            effects=[fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",50000,3,True,n),fixed("ATK_UP_FIXED","FRIEND_ALL","INT",50000,3,True,n),resist("ATTR_DEF_DOWN",400000,n),gauge_or_heat(heated),fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","ATK",50000,3,True,n)]
+            effects=[fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","INT",50000,3,True,n),enchant(400000,n),resist("ATTR_DEF_DOWN",400000,n),gauge_or_heat(heated),fixed("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL","ATK",50000,3,True,n)]
             add(effects,cond)
     elif family==9:
         # Deck thumbnails read the first branch: keep the unconditional base first.
@@ -213,7 +214,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             effects=[r("REGENERATE_FIXED","FRIEND_ALL",99,b,q*1000,0,0,"MND"),fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",100000,99,True),r("CRITICAL_UP","FRIEND_ALL",99,1000,0),gauge(30),bless()]
             add(effects,[("TURN",0,2)] if early else [])
     elif family==10:
-        add(scaled("ATK_UP_BY_SELF_PARAM","FRIEND_ALL",("ATK","INT"),"HP",25,200,4)+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"HP",25,200,4)+[bless()])
+        add(scaled("ATK_UP_BY_SELF_PARAM","FRIEND_ALL",("ATK","INT"),"HP",25,SELF_SCALED_GROWTH,4)+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"HP",25,SELF_SCALED_GROWTH,4)+[bless()])
     elif family==11:
         for job in (None,"MERCENARY","MILLIONAIRE","THIEF","SINGER"):
             effects=[heal(200000),gauge(30)]
@@ -247,7 +248,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
     elif family==3: call_effects=[gauge(30),r("DEAL_BONUS","FRIEND_ALL",4)]+counted("FRIEND_ALL")+[heat_reduction(templates)]
     elif family==5:
         old=templates["token_attack"]
-        call_effects=[attack(350000,2500,4,chain=int(old[30] or 0),critical=int(old[26]))]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",18,100,3)+counted("FRIEND_ALL")
+        call_effects=[attack(350000,2500,4,chain=int(old[30] or 0),critical=int(old[26]))]+scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"ATK",18,SELF_SCALED_GROWTH,3)+counted("FRIEND_ALL")
     elif family==9: call_effects=pair("ATK_UP_FIXED","FRIEND_ALL",("ATK","INT"),100000,4,True)+pair("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL",("ATK","INT"),100000,4,True)+[gauge(30)]
     elif family==10: call_effects=[heal(100000)]+pair("PARAM_LIMIT_BREAK_FIXED","FRIEND_ALL",("ATK","INT"),100000,4,True)+[fixed("ATK_UP_FIXED","FRIEND_ALL","MAX_HP",100000,4,True),gauge(30)]
     if call_effects:

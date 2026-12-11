@@ -52,7 +52,7 @@ func TestSanqianAdminGrantCatalog(t *testing.T) {
 		if !ok || card.GachaEligible || int(card.ArthurType) != (id-99873001)/5+1 || card.LevelMax != 80 {
 			t.Fatalf("wrong admin card: %+v", card)
 		}
-		if got, want := details[id].Cost, []int{9, 7, 9, 5}[(id-99873001)/5]; got != want {
+		if got, want := details[id].Cost, []int{9, 5, 9, 5}[(id-99873001)/5]; got != want {
 			t.Fatalf("card %d catalog cost %d, want %d", id, got, want)
 		}
 	}

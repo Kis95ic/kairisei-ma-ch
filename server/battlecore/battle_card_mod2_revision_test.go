@@ -162,8 +162,8 @@ func TestCardMod2RevisionTristanAnyCardTiersAndBlessing(t *testing.T) {
 				}
 				rate := []int{15, 18, 21, 21}[count-1]
 				for _, player := range e.players {
-					finalEqual(t, "Tristan defense tier", player.Defense, 1000+100*level+100*rate)
-					finalEqual(t, "Tristan magic defense tier", player.MDefense, 1000+100*level+100*rate)
+					finalEqual(t, "Tristan defense tier", player.Defense, 1000+506*level+100*rate)
+					finalEqual(t, "Tristan magic defense tier", player.MDefense, 1000+506*level+100*rate)
 				}
 				if rows, err := e.executeBlessHolds("USER_ATTACK_END", 22); err != nil || finalHoldCount(rows) != 0 {
 					t.Fatal("wrong blessing timing", err)

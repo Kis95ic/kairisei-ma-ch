@@ -14,7 +14,7 @@ KIND = "holy-king-sanqian"
 SPEC_PATH = Path(__file__).resolve().parents[1] / "docs/HOLY_KING_SANQIAN.md"
 JOBS = ("MERCENARY", "MILLIONAIRE", "THIEF", "SINGER")
 SOURCES = (10219001, 10219006, 10219011, 10219016)
-COSTS = (9, 7, 9, 5)
+COSTS = (9, 5, 9, 5)
 MAX_LEVEL = 80
 MERCENARY_ACTIVE_IDS = {str(98073000 + element * 100) for element in range(5)}
 TABLE_FOLDERS = {"card.csv": "cn602-card-master", "card_collection.csv": "cn602-card-master",
@@ -52,11 +52,10 @@ def texts(job, element, guard, cure_name):
         f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
         "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
         f"{gate}\n攻击次数变更为7次\n将魔法攻击力的2000%叠加至物理攻击的威力",
-        f"敌单体/物理/{{31}}点{element}属性伤害\n物理攻击力2500%的7次攻击\n"
-        f"己方全员/3回合/付与1枚对{guard}属性全护盾\n己方全员/3回合/提升{{12}}点{guard}属性抗性\n"
-        f"己方全员/3回合/付与{{21}}点{element}属性追加伤害\n己方全员/圣剑解放增加{{41}}%\n{gate}\n"
-        f"护盾枚数变更为3枚\n{guard}属性抗性提升量变更为{{62}}点\n"
-        f"{element}属性追加伤害的威力变更为{{71}}点\n圣剑解放增加量变更为{{91}}%",
+        f"敌单体/物理/{{1}}点{element}属性伤害\n物理攻击力2500%的7次攻击\n"
+        f"己方全员/3回合/付与3枚对{guard}属性全护盾\n"
+        f"己方全员/3回合/{element}属性的物理攻击与魔法攻击的伤害增幅20%（各最多10次）\n"
+        f"{gate}\n己方全员抽牌+4",
         f"敌单体/魔法/{{21}}点{element}属性伤害\n魔法攻击力2000%的4次攻击\n"
         "无视100%魔法防御\n威力随连携数提升(100%)\n"
         f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
@@ -152,16 +151,17 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
                         mod2.heat_reduction(templates) if heated else gauge(50)]
         elif job == 1:
             b, q = mod2.growth(1000000, max_level=MAX_LEVEL)
-            eb, eq = mod2.growth(1200000 if strong else 400000, max_level=MAX_LEVEL)
-            payload = [r("ATTACK_BARRIER_APPOINT_ATTR", "FRIEND_ALL", 3, b, q, 3 if strong else 1, "ALL", guard),
-                       resistance("ATTR_DEF_UP", 120000 if strong else 30000),
-                       r("ENCHANT", "FRIEND_ALL", 3, eb, 1000, 0, eq, attribute),
-                       attack(350000, 2500, 7), gauge(30 if strong else 20)]
+            payload = [attack(450000, 2500, 7),
+                       r("ATTACK_BARRIER_APPOINT_ATTR", "FRIEND_ALL", 3, b, q, 3, "ALL", guard)]
+            payload += [r("DAMAGE_BOOST_COUNT2", "FRIEND_ALL", 3, 10, 200, 0, attribute, kind)
+                        for kind in ("PHYSICS", "MAGIC")]
+            if strong:
+                payload.append(r("DEAL_BONUS", "FRIEND_ALL", 4))
         else:
             payload = pair("PARAM_LIMIT_BREAK_FIXED", ("ATK", "INT"), 100000 if strong else 50000)
             payload += pair("ATK_UP_FIXED", ("ATK", "INT"), 250000 if strong else 100000)
             payload += [r("BLESS", "SELF", 4, 0, 1)]
-        require(len(payload) == (4 + int(strong) if job in (0, 2) else 5), "Unexpected active slot count")
+        require(len(payload) == (5 if job == 3 else 4 + int(strong)), "Unexpected active slot count")
         display = next((i * 10 + 1 for i, effect in enumerate(payload) if effect[8] == "ATTACK_AA"), 1)
         emit(rows, effects, a, active_id, active_id + n, n, payload, conditions,
              active_text if n == 0 else "", visual, display)

@@ -173,6 +173,9 @@ class Dual9CGeneratedTests(unittest.TestCase):
                         (3, 1): ["ATTACK_AA", "ATTR_DEF_DOWN", "ENCHANT", "BURST_GAUGE_QUICK_UP", "BLESS"],
                     }[job, variant]
                     self.assertEqual([role[8] for role in roles], expected)
+                    if (job, variant) == (2, 2):
+                        self.assertEqual((branch[7], branch[4:6]), ("PER_SUCCESS", ["1", "1"]))
+                        self.assertEqual(roles[0][20:23], ["3", "1200", "0"])
                     for role in roles:
                         if role[8] == "ENCHANT":
                             self.assertEqual((role[9], role[20], role[25]), ("FRIEND_ALL", "3", weak))

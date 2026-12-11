@@ -452,10 +452,10 @@ class GeneratedPatchTests(unittest.TestCase):
         for item in self.report["cards"]:
             family=item["family"];branches=skills[str(item["skill_id"])]
             if family==3:
-                self.assertEqual(len(branches),3)
+                self.assertEqual(len(branches),2)
                 for i,branch in enumerate(branches):
                     buffs=[r for r in roles[branch[49]] if r[8]=="DEF_UP_BY_SELF_PARAM"]
-                    self.assertEqual([r[23] for r in buffs],[str(150+30*i)]*2)
+                    self.assertEqual([r[23] for r in buffs],[("150","210")[i]]*2)
                     if i:self.assertEqual(branch[36:41],["SELF_PLAY_COST_NUM","0","0",str(i+1),"0"])
                 self.assertEqual(skills[str(item["call_id"])][0][28:36],
                                  ["ENEMY_ACTION_END","4","SELF_PLAY_COST_NUM","0","0","2","0",""])

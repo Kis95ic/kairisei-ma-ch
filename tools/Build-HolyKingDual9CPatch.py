@@ -130,8 +130,8 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
         return role("PARAM_LIMIT_BREAK_FIXED", "FRIEND_ALL", 3, parameter, 1,
                     start * 1000, growth * 1000, 0)
 
-    def scaled_pair(function, target, parameters, source="HP", rate=500, amount=50000):
-        return [role(function, target, 3, parameter, source, rate, 0, amount // MAX_LEVEL, 0)
+    def scaled_pair(function, target, parameters, source="HP", rate=500):
+        return [role(function, target, 3, parameter, source, rate, 0, 30000 // MAX_LEVEL, 0)
                 for parameter in parameters]
 
     def resistance(function, target, attributes, amount):
@@ -144,11 +144,10 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
     guard = resistance("ATTR_DEF_UP", "FRIEND_ALL", [GUARDS[e] for e in elements], 120000)
     attacks = ("ATK", "INT")
     defense = scaled_pair("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"))
-    bless_defense = scaled_pair("DEF_UP_BY_SELF_PARAM", "FRIEND_ALL", ("DEF", "MDEF"), amount=30000)
-    debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, amount=30000)
-    magic_debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, "INT", 150, 30000)
+    debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks)
+    magic_debuff = scaled_pair("ATK_BREAK_BY_SELF_PARAM", "ENEMY_ALL", attacks, "INT", 150)
     support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks)
-    bless_support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks, rate=250, amount=30000)
+    bless_support = scaled_pair("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", attacks, rate=250)
     physical_limit = limit("ATK")
     double_limit = [physical_limit, limit("INT")]
     draw = role("DEAL_BONUS", "FRIEND_ALL", 4)
@@ -196,7 +195,7 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
 
     call_effects = (
         (bless_support, double_limit, bless_support),
-        (guard, bless_defense, double_limit),
+        (guard, defense, double_limit),
         (bless_support, double_limit, down),
         (support, double_limit, []),
     )[job][variant]

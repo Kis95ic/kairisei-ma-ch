@@ -167,7 +167,11 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 						selected, index := e.selectCombatSkillBranchWithIndex(a, e.turnActions, map[string]int{a.skill.Attribute: chain})
 						finalEqual(t, "AND branch", index, boolInt(strong))
 						roles := catalog.SkillRoles[selected.FunctionID]
-						finalEqual(t, "active slots", len(roles), 5-boolInt(job != 3 && !strong))
+						wantSlots := 4 + boolInt(strong)
+						if job == 3 {
+							wantSlots = 3 + 2*boolInt(strong)
+						}
+						finalEqual(t, "active slots", len(roles), wantSlots)
 						rows, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: chain})
 						if err != nil {
 							t.Fatal(err)
@@ -179,12 +183,12 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 						for _, p := range e.players {
 							finalEqual(t, "one party gauge increase", p.Burst, gauge)
 							if job == 3 {
-								cap := 50000
+								cap := 0
 								if strong {
-									cap = 100000
+									cap = sanqianValue(250000, level)
 								}
-								finalEqual(t, "ATK limit", p.LimitAttack, 99999+sanqianValue(cap, level))
-								finalEqual(t, "INT limit", p.LimitMagic, 99999+sanqianValue(cap, level))
+								finalEqual(t, "ATK limit", p.LimitAttack, 99999+cap)
+								finalEqual(t, "INT limit", p.LimitMagic, 99999+cap)
 							}
 							if job == 1 {
 								shield := mod2Effect(t, p.Effects, "ATTACK_BARRIER_APPOINT_ATTR", "")
@@ -205,12 +209,9 @@ func TestSanqianActiveBranchesAndEffects(t *testing.T) {
 								}
 							}
 							if job == 3 {
-								amount := 100000
-								if strong {
-									amount = 250000
-								}
-								finalEqual(t, "singer ATK", p.Attack, min(p.LimitAttack, 10000+sanqianValue(amount, level)))
-								finalEqual(t, "singer INT", p.Magic, min(p.LimitMagic, 10000+sanqianValue(amount, level)))
+								amount := sanqianValue(100000, level) + e.players[0].HP/2
+								finalEqual(t, "singer ATK", p.Attack, min(p.LimitAttack, 10000+amount))
+								finalEqual(t, "singer INT", p.Magic, min(p.LimitMagic, 10000+amount))
 							}
 							for _, effect := range p.Effects {
 								if effect.Function != "DEAL_BONUS" {

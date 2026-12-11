@@ -487,7 +487,7 @@ func finalAttackCallDamage(t *testing.T, e *BattleEngine, rows []BattleResult, b
 	}
 }
 
-var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5}, {2, 5, 5, 5, 5}}
+var finalSlots = [][]int{{4, 5, 4, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5}, {5, 5}, {5, 5, 5, 5, 5}, {4, 5, 4, 5}, {5, 5, 5, 5, 5}, {5, 5}, {5}, {2, 5, 5, 5, 5}}
 var finalPassiveSlots = [][]int{{2, 5}, {2, 5}, {3, 5}, {3, 5}, {4, 5}, {3, 5}, {5, 5}, {4, 5}, {3, 5}, {3, 5}, {1, 5}, {3, 5}}
 var finalGuards = []string{"WIND", "FIRE", "ICE", "DARK", "LIGHT"}
 var finalDots = []string{"BURN", "FREEZE", "BLEED", "ELECTRIC", "POISON"}
@@ -596,7 +596,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 							e, a := finalEngine(catalog, family, id, level)
 							chain := 1
 							other := battleAction{memberType: 1, cardType: 2, skill: CombatSkillDefinition{Attribute: a.skill.Attribute, Kind: "DEFENSE"}}
-							hot := variant >= 2 && family != 3 || family == 9 || family == 11
+							hot := variant >= 2 || family == 9 || family == 11
 							if !hot {
 								for i := range e.enemies[:e.enemyCount] {
 									e.enemies[i].Trance.State = 1
@@ -613,10 +613,6 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 								}
 							case 3:
 								if variant > 0 {
-									e.turnActions = append(e.turnActions, other)
-								}
-								if variant == 2 {
-									other.cardType = 3
 									e.turnActions = append(e.turnActions, other)
 								}
 							case 5:
@@ -720,7 +716,7 @@ func TestCardMod2FinalAllCards(t *testing.T) {
 									finalEqual(t, "INT limit", p.LimitMagic, 99999+bonus)
 								}
 							case 3:
-								rate := 15 + 3*variant
+								rate := 15 + 6*variant
 								for i, p := range e.players {
 									finalEqual(t, "DEF", p.Defense, 1000+506*level+100*rate)
 									finalEqual(t, "defense duration", effect(i, "DEF_UP_BY_SELF_PARAM", "DEF").Remaining, 3)

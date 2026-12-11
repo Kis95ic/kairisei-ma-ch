@@ -160,7 +160,7 @@ func TestCardMod2RevisionTristanAnyCardTiersAndBlessing(t *testing.T) {
 				if _, err := e.executePlayerAction(a, map[string]int{a.skill.Attribute: 1}); err != nil {
 					t.Fatal(err)
 				}
-				rate := []int{15, 18, 21, 21}[count-1]
+				rate := []int{15, 21, 21, 21}[count-1]
 				for _, player := range e.players {
 					finalEqual(t, "Tristan defense tier", player.Defense, 1000+506*level+100*rate)
 					finalEqual(t, "Tristan magic defense tier", player.MDefense, 1000+506*level+100*rate)

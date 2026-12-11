@@ -92,7 +92,7 @@ func TestHolyKingDual9C(t *testing.T) {
 					if variant != 1 {
 						for _, parameter := range []string{"DEF", "MDEF"} {
 							buff := mod2Effect(t, player.Effects, "DEF_UP_BY_SELF_PARAM", parameter)
-							finalEqual(t, "level 40 defense plus 50% current HP", buff.Value, 30000)
+							finalEqual(t, "level 40 defense plus 50% current HP", buff.Value, 20000)
 							finalEqual(t, "defense duration", buff.Remaining, 3)
 						}
 					}
@@ -105,7 +105,7 @@ func TestHolyKingDual9C(t *testing.T) {
 					finalEqual(t, "healed HP", player.HP, 100000)
 					for _, parameter := range []string{"ATK", "INT"} {
 						support := mod2Effect(t, player.Effects, "ATK_UP_BY_SELF_PARAM", parameter)
-						finalEqual(t, "level 40 support plus 50% of healed HP", support.Value, 75000)
+						finalEqual(t, "level 40 support plus 50% of healed HP", support.Value, 65000)
 					}
 					critical := mod2Effect(t, player.Effects, "CRITICAL_DAMAGE_BOOST", "")
 					finalEqual(t, "critical damage above 150%", critical.Value, 150)

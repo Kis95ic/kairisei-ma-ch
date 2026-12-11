@@ -139,7 +139,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             self.assertEqual(active[1][36:39], ["SELF_OTHER_PLAY_ATTR", patch.mod2.ATTRIBUTES[i % 5], "1"])
             self.assertEqual(active[1][42:45], ["DECK_COMBO_COUNT", "4", "0"])
             slots = [len(self.roles[branch[49]]) for branch in active]
-            self.assertEqual(slots, ([4, 5, 4, 5, 4], [4, 5], [4, 5, 4, 5, 4], [5, 5, 5])[job])
+            self.assertEqual(slots, ([4, 5, 4, 5, 4], [4, 5], [4, 5, 4, 5, 4], [3, 5, 5])[job])
             self.assertEqual(self.receipt["cards"][i]["active_slots"], slots)
             if job in (0, 2):
                 self.assertEqual([int(branch[48]) for branch in active], list(range(5)))
@@ -158,6 +158,18 @@ class SanqianGeneratedTests(unittest.TestCase):
                         self.assertEqual(role[20:26], ["3", "10", "200", "0", patch.mod2.ATTRIBUTES[i % 5], kind])
                     if branch:
                         self.assertEqual((roles[-1][9], roles[-1][20]), ("FRIEND_ALL", "4"))
+            if job == 3:
+                base_roles = self.roles[active[0][49]]
+                strong_roles = self.roles[active[1][49]]
+                self.assertEqual([r[8] for r in base_roles],
+                                 ["ATK_UP_BY_SELF_PARAM", "ATK_UP_BY_SELF_PARAM", "BLESS"])
+                self.assertEqual([r[8] for r in strong_roles],
+                                 ["ATK_UP_BY_SELF_PARAM", "ATK_UP_BY_SELF_PARAM",
+                                  "PARAM_LIMIT_BREAK_FIXED", "PARAM_LIMIT_BREAK_FIXED", "BLESS"])
+                for role, parameter in zip(base_roles[:2], ("ATK", "INT"), strict=True):
+                    self.assertEqual(role[20:27], ["3", parameter, "HP", "500", "0", "1250", "0"])
+                self.assertEqual(strong_roles[0][20:27], base_roles[0][20:27])
+                self.assertEqual(strong_roles[1][20:27], base_roles[1][20:27])
             if job == 0:
                 self.assertNotIn("ENCHANT", {r[8] for s in active for r in self.roles[s[49]]})
             passive = self.passives[card[46]]
@@ -209,7 +221,7 @@ class SanqianGeneratedTests(unittest.TestCase):
             {12: (1200000,80),21: (450000,80),31: (50,0)},
             {1: (450000,80)},
             {12: (1200000,80),21: (450000,80),31: (50,0)},
-            {1: (50000,80),21: (100000,80),51: (100000,80),71: (250000,80),101: (30,0)},
+            {2: (100000,80),71: (250000,80),101: (30,0)},
         ]
         for i, cid in enumerate(sorted(patch.CARD_IDS)):
             card = self.cards[str(cid)][0]

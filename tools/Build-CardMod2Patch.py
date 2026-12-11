@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="fb58895f8fb43838cd1009fad8f663aee3506655200a190e9671ef5dd9ea8461"
+SPEC_SHA256="b3a58a0351caa177b87cc196bcbb18af98a77a8805808483051df72c5f5045c9"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -14,7 +14,7 @@ HOLY_KING_TAG="20020014"
 FAMILIES=(("莫德雷德",10219001),("兰斯洛特",10219021),("高文",11001205),("崔斯坦",10219006),("欧文",10219026),("加拉哈德",11001210),("加雷斯",10219011),("贝德维尔",10219031),("卡拉德克",11001215),("帕罗米德",10219016),("珀西瓦尔",10219036),("佩里亚丝",11001220))
 CARD_IDS={start+n for _,start in FAMILIES for n in range(5)}
 TABLES=("card.csv","skill_player.csv","skill_role_player.csv","support_skill.csv","support_skill_role.csv")
-EXPECTED_SLOTS=((4,5,4,5),(4,5,4,5),(5,5,5,5,5),(5,5,5),(5,5,5,5),(5,5),(5,5,5,5,5),(4,5,4,5),(5,5,5,5,5),(5,5),(5,),(2,5,5,5,5))
+EXPECTED_SLOTS=((4,5,4,5),(4,5,4,5),(5,5,5,5,5),(5,5),(5,5,5,5),(5,5),(5,5,5,5,5),(4,5,4,5),(5,5,5,5,5),(5,5),(5,),(2,5,5,5,5))
 PASSIVE_SLOTS=((2,5),(2,5),(3,5),(3,5),(4,5),(3,5),(5,5),(4,5),(3,5),(3,5),(1,5),(3,5))
 PASSIVE_HP=12000
 PASSIVE_DAMAGE_LIMIT=120000
@@ -181,7 +181,7 @@ def build_programs(family,index,attr,active_base,passive_base,templates,token_id
             add(effects+[gauge_or_heat(heated)],cond)
     elif family==3:
         b,q=growth(1000000)
-        for count,rate in ((1,15),(2,18),(3,21)):
+        for count,rate in ((1,15),(2,21)):
             effects=[r("COVERING","SELF",1,900,0,"NULL","ALL"),r("ATTACK_BARRIER_APPOINT_ATTR","FRIEND_ALL",3,b,q,3,"ALL",guard)]
             effects+=scaled("DEF_UP_BY_SELF_PARAM","FRIEND_ALL",("DEF","MDEF"),"INT",rate,SELF_SCALED_GROWTH,3)+[bless()]
             add(effects,[("SELF_PLAY_COST_NUM",0,0,count,0)] if count>1 else [])

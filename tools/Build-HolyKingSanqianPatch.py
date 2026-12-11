@@ -61,8 +61,8 @@ def texts(job, element, guard, cure_name):
         f"敌全体/3回合/降低{{12}}点{element}属性抗性\n己方全员/圣剑解放增加{{31}}%\n"
         "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
         f"{gate}\n攻击次数变更为7次\n将物理攻击力的2000%叠加至魔法攻击的威力",
-        "己方全员/3回合/提升{21}点全伤害\n己方全员/3回合/提升\n{1}点全伤害上限\n"
-        f"自身/付与祝福(设置4回合)\n{gate}\n全伤害提升量变更为{{71}}点\n全伤害上限提升量变更为{{51}}点",
+        "己方全员/3回合/提升{2}点全伤害\n将当前血量的50%叠加至全伤害提升的威力\n"
+        f"自身/付与祝福(设置4回合)\n{gate}\n己方全员/3回合/提升{{71}}点全伤害上限",
     )[job]
     call = ("己方全员/圣剑解放增加{1}%\n"
             "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
@@ -158,11 +158,13 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
             if strong:
                 payload.append(r("DEAL_BONUS", "FRIEND_ALL", 4))
         else:
-            payload = pair("PARAM_LIMIT_BREAK_FIXED", ("ATK", "INT"), 100000 if strong else 50000)
-            payload += pair("ATK_UP_FIXED", ("ATK", "INT"), 250000 if strong else 100000)
+            payload = [r("ATK_UP_BY_SELF_PARAM", "FRIEND_ALL", 3, parameter, "HP", 500, 0, 1250, 0)
+                       for parameter in ("ATK", "INT")]
+            if strong:
+                payload += pair("PARAM_LIMIT_BREAK_FIXED", ("ATK", "INT"), 250000)
             payload += [r("BLESS", "SELF", 4, 0, 1)]
-        require(len(payload) == (5 if job == 3 else 4 + int(strong)), "Unexpected active slot count")
-        display = next((i * 10 + 1 for i, effect in enumerate(payload) if effect[8] == "ATTACK_AA"), 1)
+        require(len(payload) == (3 + 2 * int(strong) if job == 3 else 4 + int(strong)), "Unexpected active slot count")
+        display = next((i * 10 + 1 for i, effect in enumerate(payload) if effect[8] == "ATTACK_AA"), 2)
         emit(rows, effects, a, active_id, active_id + n, n, payload, conditions,
              active_text if n == 0 else "", visual, display)
 

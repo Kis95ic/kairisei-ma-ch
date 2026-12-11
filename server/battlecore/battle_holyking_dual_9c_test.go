@@ -33,6 +33,21 @@ func TestHolyKingDual9C(t *testing.T) {
 			if len(attributes) != 2 {
 				t.Fatalf("expected two ordered attributes, got %v", attributes)
 			}
+			rates := [3]string{"140", "180", "270"}
+			for tier, loveRate := range [3]int{25, 50, 100} {
+				support, roles, err := catalog.CardSupportSkill(BattleCard{
+					CardID: id, Level: 80, LoveRate: loveRate, HasLoveRate: true,
+				})
+				if err != nil || support.ID != card.SupportSkillIDs[tier+1] || len(roles) != 1 {
+					t.Fatalf("support tier %d: skill=%+v roles=%+v err=%v", tier, support, roles, err)
+				}
+				role := roles[0]
+				if role.Function != "DAMAGE_BOOST" || role.Target != "SELECT" ||
+					role.Parameters[1] != rates[tier] || role.Parameters[5] != strings.Join(attributes, "_") ||
+					role.Parameters[6] != "ALL" {
+					t.Fatalf("support tier %d does not match the Millionaire damage EX: %+v", tier, role)
+				}
+			}
 			wantCost := 9
 			if job != 0 && variant == 2 {
 				wantCost = 5

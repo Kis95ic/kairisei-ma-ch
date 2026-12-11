@@ -291,6 +291,7 @@ def build(source, output, asset_map_path=None):
         kind: next(role for role in role_sets[skill_sets[skill_id][0][49]] if role[8] == "ATTACK_AA")
         for kind, skill_id in (("MAGIC", "11110944"), ("PHYSICS", "93000520"))
     }
+    rich_card = cards_by_id["99873006"][0]
     for combination_index, combination in enumerate(COMBINATIONS):
         attribute, first_name, second_name, character, source_card_id = combination
         art_card = cards_by_id[str(source_card_id)][0]
@@ -309,10 +310,10 @@ def build(source, output, asset_map_path=None):
             job_template_id = (99873001, 99873006, 99873011, 99873016)[job]
             job_card = cards_by_id[str(job_template_id)][0]
             passive_base = passive_sets[job_card[46]][0].copy()
-            for tier, original in enumerate(job_card[41:44]):
+            for tier, original in enumerate(rich_card[41:44]):
                 base_ex = passive_sets[original][0]
                 ex_skill, ex_roles = build_support_ex(
-                    base_ex, support_role_sets[base_ex[49]], ex_id + tier, attribute, job, tier)
+                    base_ex, support_role_sets[base_ex[49]], ex_id + tier, attribute, tier)
                 additions["support_skill.csv"].append(ex_skill)
                 additions["support_skill_role.csv"].extend(ex_roles)
 
@@ -498,23 +499,23 @@ def display_for(payload):
     return 1
 
 
-def build_support_ex(base, source_roles, skill_id, attribute, job, tier):
+def build_support_ex(base, source_roles, skill_id, attribute, tier):
     row = base.copy()
     row[0] = row[49] = str(skill_id)
     row[11] = attribute
-    percent = ((14, 18, 27) if job == 1 else (20, 26, 37))[tier]
+    percent = (14, 18, 27)[tier]
     dual_name = "/".join(f"{mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)]}属性" for a in attribute.split("_"))
-    effect = ("防御上升效果", "伤害", "伤害上升效果", "伤害下降效果")[job]
-    row[3] = f"{dual_name}{effect}{percent}%上升"
+    row[3] = f"{dual_name}伤害{percent}%上升"
     roles = []
     for source in source_roles:
         role = source.copy()
         role[0] = str(skill_id)
-        require(role[8] == ("DEF_UP_BOOST", "DAMAGE_BOOST", "ATK_UP_BOOST", "ATK_BREAK_BOOST")[job],
-                "Unexpected support EX function")
+        require(role[8] == "DAMAGE_BOOST" and role[9] == "SELECT" and role[26] == "ALL",
+                "Rich support EX must boost all damage for the selected holder")
         role[25] = attribute
-        role[21 if job == 1 else 23] = str(percent * 10)
+        role[21] = str(percent * 10)
         roles.append(role)
+    require(len(roles) == 1, "Rich support EX must contain one all-damage effect")
     return row, roles
 
 

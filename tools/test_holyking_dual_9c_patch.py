@@ -97,19 +97,16 @@ class Dual9CGeneratedTests(unittest.TestCase):
             self.assertTrue(all(1 <= len(self.roles[branch[49]]) <= 5
                                 for branch in active_branches + call_branches))
             self.assertLessEqual(len(self.skills[card[39]]), 5)
-            function = ("DEF_UP_BOOST", "DAMAGE_BOOST", "ATK_UP_BOOST", "ATK_BREAK_BOOST")[job]
-            rates = ((200, 260, 370) if job != 1 else (140, 180, 270))
+            rates = (140, 180, 270)
             for tier, skill_id in enumerate(map(int, card[41:44])):
                 self.assertEqual(skill_id, int(card[43]) - 2 + tier)
                 support = self.supports[str(skill_id)][0]
                 roles = self.support_roles[support[49]]
-                self.assertEqual([role[8] for role in roles], [function] * (1 if job == 1 else 2))
-                self.assertTrue(all(role[25] == patch.COMBINATIONS[combination][0] for role in roles))
-                value_column = 21 if job == 1 else 23
-                self.assertTrue(all(int(role[value_column]) == rates[tier] for role in roles))
+                self.assertEqual([role[8] for role in roles], ["DAMAGE_BOOST"])
+                self.assertEqual((roles[0][9], roles[0][21], roles[0][25:27]),
+                                 ("SELECT", str(rates[tier]), [patch.COMBINATIONS[combination][0], "ALL"]))
                 first, second = patch.COMBINATIONS[combination][1:3]
-                effect = ("防御上升效果", "伤害", "伤害上升效果", "伤害下降效果")[job]
-                self.assertEqual(support[3], f"{first}属性/{second}属性{effect}{rates[tier] // 10}%上升")
+                self.assertEqual(support[3], f"{first}属性/{second}属性伤害{rates[tier] // 10}%上升")
 
     def test_branch_effects_and_party_passives(self):
         for index, card_id in enumerate(sorted(patch.CARD_IDS)):

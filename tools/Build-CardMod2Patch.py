@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="b3a58a0351caa177b87cc196bcbb18af98a77a8805808483051df72c5f5045c9"
+SPEC_SHA256="bde276dd80b67cc5092d6f2c66ac7b29f2302c1aeb188a4056550fe70a04199d"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")

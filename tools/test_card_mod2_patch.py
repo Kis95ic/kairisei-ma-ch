@@ -70,6 +70,18 @@ class CardMod2SafetyTests(unittest.TestCase):
                 if family==3:
                     self.assertIn(f"己方全员/3回合/付与3枚对{guard}属性全护盾",active)
                     self.assertNotIn("每枚使",active)
+                if family in (1, 3, 9, 10):
+                    self.assertIn(
+                        "自身/付与祝福(设置4回合)<br>━━祝福━━<br>【祝福对象/",
+                        active,
+                    )
+                elif family == 5:
+                    self.assertIn(
+                        f"所选对象/付与1枚衍生卡<br>━━衍生卡:7能量/{element}/物理━━<br>",
+                        active,
+                    )
+                else:
+                    self.assertNotIn("━━", active)
                 for text in (active,passive,call):
                     for forbidden in ("按99级标示","效果槽","出卡时：","@ELEMENT@","@GUARD@","@DOT@","原始能量"):
                         self.assertNotIn(forbidden,text)

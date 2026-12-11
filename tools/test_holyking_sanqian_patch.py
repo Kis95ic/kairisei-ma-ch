@@ -256,8 +256,17 @@ class SanqianGeneratedTests(unittest.TestCase):
                                       [cure_function, "NULL"], ["ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"]])
                 for text in (description, call[3]):
                     self.assertIn(f"己方全员/解除黑暗、{cure_name}", text.split("<br>"))
-                self.assertIn("【祝福对象/2枚以上/敌方行动后发动】", description)
+                element = patch.mod2.ELEMENTS[i % 5]
+                self.assertIn(
+                    f"【自身/{element}/2枚以上】<br>且【4连携】<br>"
+                    "己方全员/3回合/提升{71}点全伤害上限<br>"
+                    "自身/付与祝福(设置4回合)<br>━━祝福━━<br>"
+                    "【祝福对象/2枚以上/敌方行动后发动】<br>",
+                    description,
+                )
                 self.assertEqual(branches[2][36:38], ["RANDOM", "0"])
+            else:
+                self.assertNotIn("━━祝福━━", description)
 
     def test_documented_fire_descriptions_match_native_level_eighty(self):
         text=patch.SPEC_PATH.read_text(encoding="utf-8").split("## 游戏内描述（火属性80级示例）",1)[1]

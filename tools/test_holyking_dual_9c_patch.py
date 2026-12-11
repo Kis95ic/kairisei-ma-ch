@@ -78,11 +78,17 @@ class Dual9CGeneratedTests(unittest.TestCase):
             if mirror:
                 self.assertEqual(active_branches[1][36:38], ["RANDOM", "0"])
             if has_blessing:
+                self.assertIn(
+                    "自身/付与祝福(设置4回合)<br>━━祝福━━<br>【祝福对象/",
+                    active[3],
+                )
                 self.assertEqual(len(call_branches), 1)
                 call = call_branches[0]
                 self.assertEqual(call[14], "0")
                 self.assertEqual(call[28:38], ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0",
                                                "0", "2", "0", "", "", ""])
+            else:
+                self.assertNotIn("━━祝福━━", active[3])
             self.assertEqual(active[11], patch.COMBINATIONS[combination][0])
             self.assertEqual(active[12], patch.JOBS[job])
             self.assertEqual(templates[card_id]["fusion_attributes"], sum(
@@ -154,6 +160,18 @@ class Dual9CGeneratedTests(unittest.TestCase):
             active = self.skills[card[39]][0]
             # Every numeric example shown in the design document is dynamic in game text.
             self.assertFalse(re.search(r"(?<!\d)(?:450000|1200000|100000|50000)(?:点|%)", active[3]), active[3])
+
+    def test_grants_use_last_effect_slot_for_all_cumulative_cards(self):
+        for card_id in self.receipt["all_card_ids"]:
+            card = self.cards[str(card_id)][0]
+            for branch in self.skills[card[39]]:
+                if branch[36:38] == ["RANDOM", "0"]:
+                    continue
+                effects = [role[8] for role in self.roles[branch[49]]]
+                for grant in ("BLESS", "CARD_TOKEN"):
+                    if grant in effects:
+                        self.assertEqual(effects.index(grant), len(effects) - 1,
+                                         (card_id, branch[49], effects))
 
     def test_weakness_branch_roles_and_order(self):
         for job, variant in WEAK_VARIANTS:

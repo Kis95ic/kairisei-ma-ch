@@ -20,7 +20,7 @@ MERCENARY_ACTIVE_IDS = {str(98073000 + element * 100) for element in range(5)}
 TABLE_FOLDERS = {"card.csv": "cn602-card-master", "card_collection.csv": "cn602-card-master",
                  **{name: "cn602-battle-master" for name in mod2.TABLES[1:]}}
 CURE_DOTS = {
-    "FIRE": ("BLEED", "烈风"),
+    "FIRE": ("BLEED", "裂风"),
     "ICE": ("BURN", "燃烧"),
     "WIND": ("FREEZE", "冰冻"),
     "LIGHT": ("POISON", "中毒"),
@@ -64,12 +64,13 @@ def texts(job, element, guard, cure_name):
         "己方全员/3回合/提升{2}点全伤害\n将当前血量的50%叠加至全伤害提升的威力\n"
         f"{gate}\n己方全员/3回合/提升{{71}}点全伤害上限\n自身/付与祝福(设置4回合)",
     )[job]
-    call = ("己方全员/圣剑解放增加{1}%\n"
+    call = ("【祝福对象/2枚以上/敌方行动后发动】\n"
+            "己方全员/圣剑解放增加{1}%\n"
             "【任意敌人处于炽热状态】取代【己方全员/圣剑解放增加】\n敌全体/热度削减20%\n"
-            "己方全员/解除能量回合封印、卡牌封印\n"
+            "己方全员/解除能量封印、卡牌封印\n"
             f"己方全员/解除黑暗、{cure_name}\n己方全员/解除物理＆魔法伤害降低") if job == 3 else ""
     if call:
-        active += "\n━━祝福━━\n【祝福对象/2枚以上/敌方行动后发动】\n" + call.replace("{1}", "{101}")
+        active += "\n━━祝福━━\n" + call.replace("{1}", "{101}")
     ex = f"己方全员/提升15%{element}属性的物理＆魔法伤害"
     passive = (f"《常驻发动》\n己方全员/提升{mod2.PASSIVE_HP}点血量上限\n"
                f"追加EX技能:\n{ex}\n【本卡牌编为队长时】\n"

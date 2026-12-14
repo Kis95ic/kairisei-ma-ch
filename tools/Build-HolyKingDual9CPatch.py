@@ -503,8 +503,7 @@ def build_support_ex(base, source_roles, skill_id, attribute, tier):
     row[0] = row[49] = str(skill_id)
     row[11] = attribute
     percent = (14, 18, 27)[tier]
-    dual_name = "/".join(f"{mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)]}属性" for a in attribute.split("_"))
-    row[3] = f"{dual_name}伤害{percent}%上升"
+    row[3] = mod2.support_ex_description(attribute, "DAMAGE_BOOST", percent)
     roles = []
     for source in source_roles:
         role = source.copy()

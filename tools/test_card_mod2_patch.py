@@ -87,6 +87,53 @@ class CardMod2SafetyTests(unittest.TestCase):
                         self.assertNotIn(forbidden,text)
                 self.assertEqual(bool(call),family in (1,3,5,9,10))
 
+    def test_support_ex_text_matches_native_single_and_dual_styles(self):
+        self.assertEqual(
+            patch.support_ex_description("DARK", "DAMAGE_BOOST", 27),
+            "暗属性伤害27%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("DARK", "ATK_UP_BOOST", 20),
+            "暗属性伤害上升效果20%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("DARK", "DEF_UP_BOOST", 20),
+            "暗属性防御上升效果20%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("DARK", "ATK_BREAK_BOOST", 20),
+            "暗属性伤害下降效果20%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("LIGHT_DARK", "DAMAGE_BOOST", 27),
+            "光属性/暗属性伤害27%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("LIGHT_DARK", "ATK_UP_BOOST", 14),
+            "光属性/暗属性伤害上升效果14%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("LIGHT_DARK", "DEF_UP_BOOST", 14),
+            "光属性/暗属性防御上升效果14%上升",
+        )
+        self.assertEqual(
+            patch.support_ex_description("LIGHT_DARK", "ATK_BREAK_BOOST", 14),
+            "光属性/暗属性伤害下降效果14%上升",
+        )
+
+    def test_maximum_support_ex_keeps_native_wording(self):
+        skill = [""] * 50
+        skill[0], skill[3], skill[49] = "61010247", "暗属性伤害22%上升", "61010247"
+        role = [""] * 33
+        role[0], role[8], role[21], role[25], role[26] = (
+            "61010247", "DAMAGE_BOOST", "220", "DARK", "ALL"
+        )
+        upgraded, upgraded_roles, percent = patch.upgrade_max_ex(skill, [role], 94000000)
+        self.assertEqual(upgraded[3], "暗属性伤害27%上升")
+        self.assertEqual((upgraded[0], upgraded[49], percent), ("94000000", "94000000", 27))
+        self.assertEqual(upgraded_roles[0][21], "270")
+        self.assertEqual((skill[3], role[21]), ("暗属性伤害22%上升", "220"))
+
     def test_native_limits_and_unknown_conditions(self):
         skill = [""] * 51
         skill[0], skill[5], skill[49] = "92000000", "1", "92000000"
@@ -136,7 +183,7 @@ class GeneratedPatchTests(unittest.TestCase):
         for card in self.report["cards"]:
             card_id=card["card_id"];family=card["family"]
             expected={39,43,46}
-            if family not in (0,7):expected.add(38)
+            if family != 7:expected.add(38)
             if card["call_id"]:expected.add(44)
             if family in (1,2,4,5,7,8,10,11):
                 self.assertEqual(new[card_id][68],"20020010")
@@ -147,7 +194,7 @@ class GeneratedPatchTests(unittest.TestCase):
         self.assertEqual(len(self.report["deferred_card_ids"]), 0)
         self.assertNotEqual(old[10219001], new[10219001])
 
-    def test_only_max_ex_upgraded_and_shared_originals_preserved(self):
+    def test_ex_descriptions_and_rates_preserve_shared_originals(self):
         relative=Path("_local/control/server")
         card_path=relative/"cn602-card-master/card.csv"
         old_cards=patch.read_rows((self.root/"backup"/card_path).read_bytes())
@@ -157,32 +204,43 @@ class GeneratedPatchTests(unittest.TestCase):
         old_roles=patch.read_rows((self.root/"backup"/base/"support_skill_role.csv").read_bytes())
         new_skills=patch.read_rows((self.root/base/"support_skill.csv").read_bytes())
         new_roles=patch.read_rows((self.root/base/"support_skill_role.csv").read_bytes())
-        ex_ids=set(); counts={27:0,37:0}
+        ex_ids = set()
         for item in self.report["cards"]:
             old=patch.unique_row(old_cards,item["card_id"])
             new=patch.unique_row(new_cards,item["card_id"])
-            self.assertEqual(new[40:43],old[40:43])
-            self.assertNotEqual(new[43],old[43])
-            ex_ids.add(new[43])
-            before=patch.unique_row(old_skills,old[43]); after=patch.unique_row(new_skills,new[43])
-            self.assertEqual(patch.unique_row(new_skills,old[43]),before)
-            percent=27 if item["family"] in (3,4,8) else 37
-            counts[percent]+=1
-            expected=before.copy();expected[0]=expected[49]=new[43]
-            expected[3]=expected[3].replace(f"{percent-5}%",f"{percent}%")
-            self.assertEqual(after,expected)
-            original=[r for r in old_roles if r[0]==before[49]]
-            self.assertEqual([r for r in new_roles if r[0]==before[49]],original)
-            expected_roles=[]
-            for original_role in original:
-                role=original_role.copy(); role[0]=new[43]
-                role[21 if role[8]=="DAMAGE_BOOST" else 23]=str(percent*10)
-                expected_roles.append(role)
-            self.assertEqual([r for r in new_roles if r[0]==after[49]],expected_roles)
-            self.assertEqual(item["ex_max_percent"],percent)
+            self.assertEqual(new[40],old[40])
             self.assertEqual(item["ex_skill_id"],int(new[43]))
             self.assertEqual(item["ex_source_skill_id"],int(old[43]))
-        self.assertEqual(counts,{27:15,37:45})
+            self.assertEqual(new[41:43], old[41:43])
+            for tier, (original_id, new_id) in enumerate(zip(old[41:44], new[41:44])):
+                original_skill = patch.unique_row(old_skills, original_id)
+                baseline_roles = [r for r in old_roles if r[0] == original_skill[49]]
+                if tier < 2:
+                    self.assertEqual(original_id, new_id)
+                    self.assertEqual(patch.unique_row(new_skills, new_id), original_skill)
+                    self.assertEqual([r for r in new_roles if r[0] == original_skill[49]], baseline_roles)
+                    continue
+                self.assertNotEqual(original_id, new_id)
+                new_skill = patch.unique_row(new_skills, new_id)
+                cloned_roles = [r for r in new_roles if r[0] == new_skill[49]]
+                function = baseline_roles[0][8]
+                rate = int(baseline_roles[0][21 if function == "DAMAGE_BOOST" else 23]) + 50
+                expected_skill = original_skill.copy()
+                expected_skill[0] = expected_skill[49] = new_id
+                old_rate = int(baseline_roles[0][21 if function == "DAMAGE_BOOST" else 23])
+                old_text, new_text = f"{old_rate // 10}%上升", f"{rate // 10}%上升"
+                self.assertEqual(expected_skill[3].count(old_text), 1)
+                expected_skill[3] = expected_skill[3].replace(old_text, new_text)
+                self.assertEqual(new_skill, expected_skill)
+                self.assertEqual(patch.unique_row(new_skills, original_id), original_skill)
+                self.assertEqual([r for r in new_roles if r[0] == original_skill[49]], baseline_roles)
+                expected_roles = [row.copy() for row in baseline_roles]
+                for row in expected_roles:
+                    row[0] = new_id
+                    row[21 if function == "DAMAGE_BOOST" else 23] = str(rate)
+                self.assertEqual(cloned_roles, expected_roles)
+                self.assertEqual(item["ex_max_percent"], rate // 10)
+                ex_ids.add(new_id)
         self.assertEqual(len(ex_ids),20)
         for card in new_cards:
             if card and card[0].isdigit() and int(card[0]) not in patch.CARD_IDS:
@@ -243,8 +301,9 @@ class GeneratedPatchTests(unittest.TestCase):
             guard=patch.ELEMENTS[patch.ATTRIBUTES.index(patch.GUARDS[patch.ATTRIBUTES.index(item["attribute"])])]
             expected=sample_blocks[family*2].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
             if family in (1,6):
-                dot_name=("燃烧","冻结","裂伤","感电","中毒")[patch.ELEMENTS.index(element)]
-                expected=expected.replace("燃烧",dot_name)
+                dot_name=("燃烧","冰冻","裂风","感电","中毒")[patch.ELEMENTS.index(element)]
+                expected=expected.replace("燃烧伤害", "毒伤害" if dot_name == "中毒" else f"{dot_name}伤害")
+                expected=expected.replace("燃烧效果", f"{dot_name}效果")
             self.assertEqual(render(branches,text,99),expected)
             expected_passive=sample_blocks[family*2+1].replace("火","@E@").replace("风","@G@").replace("@E@",element).replace("@G@",guard)
             self.assertEqual(passive_text[str(item["passive_id"])].replace("<br>","\n"),expected_passive)
@@ -368,13 +427,16 @@ class GeneratedPatchTests(unittest.TestCase):
         for item in self.report["cards"]:
             family=item["family"];card=patch.unique_row(cards,item["card_id"])
             for active in (r for r in skills if r[0]==card[39]):self.assertEqual(int(active[14]),patch.COSTS[family])
-            if family in (0,7):continue
             old=patch.unique_row(old_cards,item["card_id"])
             normal=patch.unique_row(skills,card[38]);original=patch.unique_row(old_skills,old[38])
-            self.assertEqual(normal[14],"5")
-            self.assertNotEqual(card[38],old[38])
+            self.assertNotIn("初始抽牌", normal[3])
+            self.assertEqual(card[38] != old[38], family != 7)
             self.assertEqual(patch.unique_row(skills,old[38]),original)
-            expected=original.copy();expected[0]=expected[49]=normal[0];expected[14]="5"
+            expected=original.copy();expected[0]=expected[49]=normal[0]
+            expected[14] = original[14] if family in (0, 7) else str(patch.COSTS[family])
+            expected[3] = (original[3].removesuffix("<br>初始抽牌")
+                           .replace("全防御提升{1}点", "提升{1}点全防御")
+                           .replace("魔法伤害提升{1}点", "提升{1}点魔法伤害"))
             self.assertEqual(normal,expected)
 
     def test_attack_calls_preserve_native_physical_animation_and_priority(self):

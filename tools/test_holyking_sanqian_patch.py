@@ -245,7 +245,7 @@ class SanqianGeneratedTests(unittest.TestCase):
                 self.assertEqual(hot[36:38], ["ENEMY_TRANCE_GAUGE_STATE", "TRANCE"])
                 self.assertEqual(self.roles[hot[49]][0][20:23], ["TRANCE", "20", "0"])
                 cure_function, cure_name = (
-                    ("BLEED", "烈风"), ("BURN", "燃烧"), ("FREEZE", "冰冻"),
+                    ("BLEED", "裂风"), ("BURN", "燃烧"), ("FREEZE", "冰冻"),
                     ("POISON", "中毒"), ("ELECTRIC", "感电"),
                 )[i % 5]
                 for branch in (call, hot, branches[2]):
@@ -256,6 +256,9 @@ class SanqianGeneratedTests(unittest.TestCase):
                                       [cure_function, "NULL"], ["ATK_BREAK_BY_ATK", "ATK_BREAK_BY_INT"]])
                 for text in (description, call[3]):
                     self.assertIn(f"己方全员/解除黑暗、{cure_name}", text.split("<br>"))
+                self.assertEqual(description.split("<br>━━祝福━━<br>", 1)[1],
+                                 call[3].replace("{1}", "{101}"))
+                self.assertTrue(call[3].startswith("【祝福对象/2枚以上/敌方行动后发动】<br>"))
                 element = patch.mod2.ELEMENTS[i % 5]
                 self.assertIn(
                     f"【自身/{element}/2枚以上】<br>且【4连携】<br>"

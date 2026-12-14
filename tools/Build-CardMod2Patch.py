@@ -5,7 +5,7 @@ import csv, hashlib, io, json, shutil
 from pathlib import Path
 from card_mod2_descriptions import descriptions
 
-SPEC_SHA256="bde276dd80b67cc5092d6f2c66ac7b29f2302c1aeb188a4056550fe70a04199d"
+SPEC_SHA256="1949598db3dfb74937c810a8bfc7f53bb8d1861b4dbfc9635b4b7b61eb3a5b1a"
 ATTRIBUTES=("FIRE","ICE","WIND","LIGHT","DARK")
 ELEMENTS=("火","冰","风","光","暗")
 GUARDS=("WIND","FIRE","ICE","DARK","LIGHT")
@@ -95,22 +95,47 @@ def validate_programs(skills,roles,known_conditions,known_functions):
         require(all(row[i] in known_conditions|{"","NONE"} for i in (36,42)),f"Unknown client condition {row[0]}")
         require(row[49] in counts and 1<=int(row[5])<=counts[row[49]],f"Invalid display role {row[0]}")
     require(all(r[8] in known_functions for r in roles),"Unknown client effect")
-def upgrade_max_ex(base,roles,new_id):
-    # Original EX definitions are shared with cards outside the 60-card scope.
-    require(1<=len(roles)<=2,"Unexpected EX effect count")
-    function=roles[0][8]
-    require(function in ("DAMAGE_BOOST","ATK_UP_BOOST","DEF_UP_BOOST","ATK_BREAK_BOOST"),"Unexpected EX effect")
-    column,old_rate=(21,220) if function=="DAMAGE_BOOST" else (23,320)
-    upgraded=[]
-    for original in roles:
-        require(original[8]==function and original[column]==str(old_rate),"Unexpected maximum EX rate")
-        row=original.copy();row[0],row[column]=str(new_id),str(old_rate+50)
-        upgraded.append(row)
-    result=base.copy();result[0]=result[49]=str(new_id)
-    old_text,new_text=f"{old_rate//10}%",f"{(old_rate+50)//10}%"
-    require(result[3].count(old_text)==1,"Unexpected maximum EX description")
-    result[3]=result[3].replace(old_text,new_text)
-    return result,upgraded,(old_rate+50)//10
+def support_ex_description(attribute, function, percent):
+    attribute_name = "/".join(f"{ELEMENTS[ATTRIBUTES.index(a)]}属性" for a in attribute.split("_"))
+    effect = {
+        "DAMAGE_BOOST": f"伤害{percent}%上升",
+        "ATK_UP_BOOST": f"伤害上升效果{percent}%上升",
+        "DEF_UP_BOOST": f"防御上升效果{percent}%上升",
+        "ATK_BREAK_BOOST": f"伤害下降效果{percent}%上升",
+    }[function]
+    return f"{attribute_name}{effect}"
+
+
+def upgrade_max_ex(base, roles, new_id):
+    # Keep native wording and change only the highest-tier rate.
+    require(bool(roles), "Missing EX effects")
+    function = roles[0][8]
+    if function == "DAMAGE_BOOST":
+        column, parameters = 21, ["ALL"]
+    else:
+        column = 23
+        parameters = {
+            "ATK_UP_BOOST": ["ATK", "INT"],
+            "DEF_UP_BOOST": ["DEF", "MDEF"],
+            "ATK_BREAK_BOOST": ["ATK", "INT"],
+        }[function]
+    attribute, old_rate = roles[0][25], roles[0][column]
+    require(sorted(row[26] for row in roles) == sorted(parameters) and
+            all(row[8] == function and row[25] == attribute and row[column] == old_rate for row in roles),
+            "Unexpected support EX effects")
+    require(old_rate == ("220" if function == "DAMAGE_BOOST" else "320"),
+            "Unexpected maximum EX rate")
+    rate = int(old_rate) + 50
+    row = base.copy()
+    row[0] = row[49] = str(new_id)
+    old_text = f"{int(old_rate) // 10}%上升"
+    new_text = f"{rate // 10}%上升"
+    require(row[3].count(old_text) == 1, "Unexpected maximum EX description")
+    row[3] = row[3].replace(old_text, new_text)
+    updated_roles = [original.copy() for original in roles]
+    for effect_row in updated_roles:
+        effect_row[0], effect_row[column] = str(new_id), str(rate)
+    return row, updated_roles, rate // 10
 
 def build_programs(family,index,attr,active_base,passive_base,templates,token_id):
     attribute,guard=ATTRIBUTES[attr],GUARDS[attr]
@@ -370,27 +395,32 @@ def build(source,output,spec_path):
                 templates["token_attack"]=next(r for r in call_roles if r[8]=="ATTACK_AA")
             programs=build_programs(family,index,attr,active,passive,templates,token_id)
             for name,rows in zip(TABLES[1:],programs[:4]): additions[name].extend(rows)
-            ex_source=card[43]
+            ex_source = card[43]
             if ex_source not in ex_programs:
-                ex_id=94000000+len(ex_programs)
-                original_ex=unique_row(tables["support_skill.csv"],ex_source)
-                original_roles=[r for r in tables["support_skill_role.csv"] if r[0]==original_ex[49]]
-                ex_skill,ex_roles,ex_percent=upgrade_max_ex(original_ex,original_roles,ex_id)
+                ex_id = 94000000 + len(ex_programs)
+                original_ex = unique_row(tables["support_skill.csv"], ex_source)
+                original_roles = [r for r in tables["support_skill_role.csv"] if r[0] == original_ex[49]]
+                ex_skill, ex_roles, ex_percent = upgrade_max_ex(original_ex, original_roles, ex_id)
                 additions["support_skill.csv"].append(ex_skill)
                 additions["support_skill_role.csv"].extend(ex_roles)
-                ex_programs[ex_source]=(ex_id,ex_percent)
-            ex_id,ex_percent=ex_programs[ex_source]
+                ex_programs[ex_source] = (ex_id, ex_percent)
+            ex_id, ex_percent = ex_programs[ex_source]
             updated=card.copy();updated[39],updated[46]=programs[0][0][0],programs[2][0][0]
-            updated[43]=str(ex_id)
-            if family not in (0,7):
-                # Ordinary skills are shared: clone before changing catalogue/normal costs.
+            updated[43] = str(ex_id)
+            if family != 7:
+                # Clone shared ordinary skills before changing their cost or text.
                 normal=unique_row(tables["skill_player.csv"],card[38]).copy()
                 normal_id=str(93000010+index*100)
                 for original_role in tables["skill_role_player.csv"]:
                     if original_role[0]==normal[49]:
                         normal_role=original_role.copy();normal_role[0]=normal_id
                         additions["skill_role_player.csv"].append(normal_role)
-                normal[0]=normal[49]=normal_id;normal[14]=str(COSTS[family])
+                normal[0]=normal[49]=normal_id
+                if family != 0:
+                    normal[14] = str(COSTS[family])
+                normal[3] = (normal[3].removesuffix("<br>初始抽牌")
+                             .replace("全防御提升{1}点", "提升{1}点全防御")
+                             .replace("魔法伤害提升{1}点", "提升{1}点魔法伤害"))
                 additions["skill_player.csv"].append(normal)
                 updated[38]=normal_id
             if programs[4]: updated[44]=str(programs[4])

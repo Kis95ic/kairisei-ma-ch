@@ -24,6 +24,28 @@ def description_number(role, parameter, level):
     return native_thumbnail_value(role, parameter, level)
 
 
+class Dual9CDescriptionTemplateTests(unittest.TestCase):
+    def test_weakness_attribute_descriptions_keep_native_word_order(self):
+        example = (
+            "己方全员/3回合/付与对象弱点属性的追加伤害1200000点\n"
+            "敌全体/3回合/所选对象的弱点属性抗性降低1200000点"
+        )
+        enchant = [""] * 33
+        enchant[8], enchant[21], enchant[24] = "ENCHANT", "0", "15000"
+        resistance_down = [""] * 33
+        resistance_down[8], resistance_down[23], resistance_down[24] = (
+            "ATTR_DEF_DOWN", "0", "15000000"
+        )
+        rendered, call = patch.description([example] + [""] * 11, 0, 0, "LIGHT_DARK",
+                                           [enchant, resistance_down], [])
+        self.assertEqual(
+            rendered,
+            "己方全员/3回合/付与对象弱点属性的追加伤害{1}点<br>"
+            "敌全体/3回合/所选对象的弱点属性抗性降低{12}点",
+        )
+        self.assertEqual(call, "")
+
+
 @unittest.skipUnless(os.environ.get("CN602_DUAL_9C_SET"), "set CN602_DUAL_9C_SET to generated masters")
 class Dual9CGeneratedTests(unittest.TestCase):
     @classmethod

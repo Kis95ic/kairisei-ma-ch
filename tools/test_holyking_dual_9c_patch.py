@@ -75,6 +75,7 @@ class Dual9CGeneratedTests(unittest.TestCase):
             self.assertEqual(templates[card_id]["same_support_card_id"], card_id)
             self.assertEqual(card[5], patch.NAME_PREFIX + patch.COMBINATIONS[combination][3])
             art_source = self.cards[str(patch.COMBINATIONS[combination][4])][0]
+            self.assertEqual(card[4], art_source[4])
             self.assertEqual(card[50:55], art_source[50:55])
             self.assertEqual(card[58:68] + card[76:107], art_source[58:68] + art_source[76:107])
             self.assertEqual((self.receipt["cards"][index]["artwork_id"], self.receipt["cards"][index]["thumbnail_id"]),
@@ -135,6 +136,15 @@ class Dual9CGeneratedTests(unittest.TestCase):
                                  ("SELECT", str(rates[tier]), [patch.COMBINATIONS[combination][0], "ALL"]))
                 first, second = patch.COMBINATIONS[combination][1:3]
                 self.assertEqual(support[3], f"{first}属性/{second}属性伤害{rates[tier] // 10}%上升")
+
+    def test_canonical_original_artwork_sources(self):
+        expected = [10149033, 10215065, 10218101, 10222180, 10211001,
+                    10186004, 10261005, 10212089, 10212105, 10174073,
+                    10255001, 10200010, 10164052, 10222103, 10210068]
+        for index, card_id in enumerate(sorted(patch.CARD_IDS)):
+            combination = index % 15
+            self.assertEqual(self.receipt["cards"][index]["source_card_id"],
+                             expected[combination], card_id)
 
     def test_branch_effects_and_party_passives(self):
         for index, card_id in enumerate(sorted(patch.CARD_IDS)):

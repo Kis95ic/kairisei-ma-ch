@@ -86,6 +86,46 @@ func TestSelectionPreviewIsAtomicAndIncludesHypotheticalCard(t *testing.T) {
 	}
 }
 
+func TestBlessingPreviewAfterSupportReturnsToPreviousCap(t *testing.T) {
+	// A previous turn ended at the cap. At selection the buff has expired.
+	// Support then restores the same cap before the next incremental refresh.
+	const capped = 20449980
+	skill := CombatSkillDefinition{ID: 1, FunctionID: 1, DisplayRole: 1, Attribute: "FIRE"}
+	role := CombatSkillRole{Function: "ATTACK_AA", Parameters: [10]string{"450000", "0", "20000", "0", "7", "ATK"}}
+	engine := newSphereContractEngine(&CombatCatalog{})
+	player := &engine.players[0]
+	player.Attack, player.LimitAttack = 467780, 999999
+	player.BlessHolds = []battleBlessHold{{
+		SourceMember: 1, Target: 1, CardType: 22, AppendIndex: 3, CardLevel: 80,
+		Skill: skill, Roles: []CombatSkillRole{role}, Power: capped, PowerKnown: true,
+	}}
+	engine.selectedPlays = map[int]cardPlaySubmission{1: {}}
+	preview := engine.selectionView()
+	rows, err := preview.selectionCardDisplayResults(0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Command != CommandCardUpdate || rows[0].Args[7] != 9805600 {
+		t.Fatalf("unexpected selection preview: %+v", rows)
+	}
+	if player.BlessHolds[0].Power != capped {
+		t.Fatal("tentative selection changed the live blessing cache")
+	}
+	engine.commitSelections(&preview)
+	player.Attack = 999999
+	rows, err = engine.refreshBattleDisplayPowers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Command != CommandCardUpdate2 ||
+		!equalBattleArgs(rows[0].Args, []int64{1, 22, capped, 0, 3}) {
+		t.Fatalf("missing power update after support: %+v", rows)
+	}
+	if rows, err = engine.refreshBattleDisplayPowers(); err != nil || len(rows) != 0 {
+		t.Fatalf("unchanged preview should not be resent: %+v, %v", rows, err)
+	}
+}
+
 func TestNativeSelectionAPIReceipt(t *testing.T) {
 	path := os.Getenv("CN_NATIVE_SELECTION_API_RECEIPT")
 	if path == "" {

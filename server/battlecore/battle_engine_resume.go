@@ -223,6 +223,7 @@ func (engine *BattleEngine) ResumeResults(haveDrops ...BattleDrop) ([]BattleResu
 		}
 		target := live.player(p.MemberType)
 		target.statusDisplay, target.CardDisplay = p.statusDisplay, p.CardDisplay
+		target.BlessHolds = p.BlessHolds
 		for slot := range p.Spheres {
 			target.Spheres[slot].Display = p.Spheres[slot].Display
 		}

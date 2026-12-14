@@ -1,5 +1,7 @@
 package battlecore
 
+import "slices"
+
 // fullCardUpdateResult is CARD_UPDATE, not the power-only CARD_UPDATE2. Its
 // third value means matching Arthur skill; the next four are other members'
 // Chain participation. Managed HandsData uses these for separate UI states.
@@ -114,6 +116,9 @@ func (engine *BattleEngine) selectionCardDisplayResults(onlyMember, partyMember 
 					player.CardDisplay[card.CardType] = display
 				}
 			}
+			// Selection and resume can run on a tentative copy of the roster.
+			// Keep the display writes private until that copy is committed.
+			player.BlessHolds = slices.Clone(player.BlessHolds)
 			for holdIndex := range player.BlessHolds {
 				hold := &player.BlessHolds[holdIndex]
 				if !submitted && hold.Target == 0 {
@@ -140,6 +145,9 @@ func (engine *BattleEngine) selectionCardDisplayResults(onlyMember, partyMember 
 					return nil, err
 				}
 				results = append(results, fullCardUpdateResult(player.MemberType, hold.CardType, false, flags, display, hold.AppendIndex))
+				// The next 314 must compare with the last published value even
+				// when a buff returns power to the preceding turn's cap.
+				hold.Power, hold.Marker, hold.PowerKnown = display.Power, display.Marker, display.Known
 			}
 		}
 	}

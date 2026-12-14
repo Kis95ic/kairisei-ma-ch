@@ -112,6 +112,7 @@ func TestHolyKingDual9C(t *testing.T) {
 					finalEqual(t, "critical duration", critical.Remaining, 2)
 					finalEqual(t, "immediate sword gain", player.Burst, 50)
 				}
+				checkDual9CSingerSupport(t, catalog, id)
 			} else {
 				finalEqual(t, "registered blessing", len(e.players[0].BlessHolds), 1)
 				finalEqual(t, "duration", e.players[0].BlessHolds[0].Remaining, 4)
@@ -188,6 +189,92 @@ func TestHolyKingDual9C(t *testing.T) {
 				finalEqual(t, "independent passive cost", e.effectiveCardCost(owner, slot, 9), 9)
 			}
 		})
+	}
+}
+
+func checkDual9CSingerSupport(t *testing.T, catalog *CombatCatalog, singerID int) {
+	t.Helper()
+	engine := newSphereContractEngine(catalog)
+	merc, singer := &engine.players[0], &engine.players[3]
+	element := singerID - 99873076
+	singer.Deck[0] = BattleCard{CardID: singerID, CardType: 1, Level: 80}
+	singer.BaseMaxHP, singer.MaxHP, singer.HP = 999999, 999999, 999999
+	if _, err := engine.executeMainCardPassives(singer); err != nil {
+		t.Fatal(err)
+	}
+	merc.BaseAttack, merc.Attack, merc.LimitAttack = 467780, 467780, 999999
+	merc.BaseMagic, merc.Magic, merc.LimitMagic = 484850, 484850, 999999
+	merc.Deck[0], merc.Hand[0] = BattleCard{CardID: 99873031 + element, CardType: 1, Level: 80}, 1
+	const capped = 450000 + 20*999999
+	// Three retained blessings, physical then two magical, all capped last turn.
+	for index, id := range []int{99873031 + element, 99873021 + element, 99873021 + element} {
+		call := catalog.Skills[catalog.Cards[id].CallSkillID][0]
+		merc.BlessHolds = append(merc.BlessHolds, battleBlessHold{
+			SourceMember: 1, Target: 1, CardType: 22, AppendIndex: index, CardLevel: 80,
+			Skill: call, Roles: catalog.SkillRoles[call.FunctionID], Remaining: 3, Repeat: true,
+			Power: capped, PowerKnown: true,
+		})
+	}
+	skill := catalog.Skills[catalog.Cards[singerID].ArthurSkillID][0]
+	support := battleAction{memberType: 4, cardID: singerID, cardType: 1, cardLevel: 80, skill: skill}
+	engine.turnActions = []battleAction{support}
+	engine.selectedPlays = map[int]cardPlaySubmission{1: {}, 4: {CardTypes: [5]int{1}}}
+	rows, err := engine.selectionCardDisplayResults(1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finalEqual(t, "hand and blessing previews", len(rows), 4)
+	for index, power := range []int64{9805600, 9805600, 10147000, 10147000} {
+		if rows[index].Command != CommandCardUpdate || rows[index].Args[7] != power {
+			t.Fatalf("pre-support preview %d: %+v", index, rows[index])
+		}
+	}
+	rows, err = engine.executePlayerAction(support, map[string]int{skill.Attribute: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finalEqual(t, "supported attack", merc.Attack, 999999)
+	finalEqual(t, "supported magic", merc.Magic, 999999)
+	var updates [4]bool
+	for _, row := range rows {
+		if row.Command != CommandCardUpdate2 || row.Args[0] != 1 || row.Args[2] != capped {
+			continue
+		}
+		if row.Args[1] == 1 {
+			updates[0] = true
+		} else if row.Args[1] == 22 {
+			updates[1+row.Args[4]] = true
+		}
+	}
+	if updates != [4]bool{true, true, true, true} {
+		t.Fatalf("missing hand or blessing power updates after support: %v", updates)
+	}
+
+	// Use the actual seven-hit CALLs against a neutral target without armor.
+	// A critical changes damage, never the base power published on the card.
+	engine.enemies[0].Defense, engine.enemies[0].MDefense = 0, 0
+	engine.turnActions = []battleAction{{memberType: 1, cardType: 1}, {memberType: 1, cardType: 2}}
+	rows, err = engine.executeBlessHolds("ENEMY_ACTION_END", 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const damage = capped * 108 / 100 // Singer's matching passive adds 8%.
+	normal, critical := 0, 0
+	for _, row := range rows {
+		if row.Command != 60 || row.Args[0] != 5 || row.Args[8] != 0 {
+			continue
+		}
+		switch {
+		case row.Args[7] == 1 && -row.Args[2] == 3*damage:
+			critical++
+		case row.Args[7] == 0 && -row.Args[2] == damage:
+			normal++
+		default:
+			t.Fatalf("unexpected supported hit: %+v", row)
+		}
+	}
+	if normal+critical != 21 || normal == 0 || critical == 0 {
+		t.Fatalf("expected both normal and critical blessing hits, got %d and %d", normal, critical)
 	}
 }
 

@@ -530,16 +530,16 @@ def build_passive(base, skill_id, job, attribute, character, templates, visual):
     row[0], row[1], row[2] = str(skill_id), "圣王型／" + character, "圣王型／" + character
     row[9], row[11], row[12], row[19] = "PASSIVE", attribute, JOBS[job], "SELF"
     dual_name = "".join(mod2.ELEMENTS[mod2.ATTRIBUTES.index(a)] for a in attribute.split("_"))
-    text = (f"《常驻发动》<br>追加EX技能:<br>己方全员/提升8%{dual_name}属性的物理＆魔法伤害<br>"
-            "己方全员/提升50000点全伤害上限")
+    text = ("《常驻发动》<br>己方全员/提升50000点全伤害上限<br>追加EX技能:<br>"
+            f"己方全员/提升8%{dual_name}属性的物理＆魔法伤害")
     if job == 0:
         text += "<br>己方全员/属性抗性降低的效果提升50%"
     elif job == 1:
-        text += f"<br>己方全员/{dual_name}属性防御提升效果强化12%"
+        text += f"<br>己方全员/{dual_name}属性的防御提升效果提升12%"
     elif job == 2:
-        text += f"<br>己方全员/{dual_name}属性攻击降低效果强化12%"
+        text += f"<br>己方全员/{dual_name}属性的伤害降低效果提升12%"
     elif job == 3:
-        text += f"<br>己方全员/{dual_name}属性攻击提升效果强化12%"
+        text += f"<br>己方全员/{dual_name}属性的伤害提升效果提升12%"
     row[3] = text
 
     def role(function, target, *parameters):

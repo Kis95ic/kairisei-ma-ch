@@ -184,22 +184,36 @@ class Dual9CGeneratedTests(unittest.TestCase):
                 self.assertEqual(call[-2][20], "30")
                 self.assertEqual(call[-1][9], "ENEMY_ALL")
                 self.assertEqual(call[-1][20:22], ["TRANCE", "20"])
-            passive = self.passives[card[46]][0]
+            passive, = self.passives[card[46]]
             passive_roles = self.support_roles[passive[49]]
-            self.assertNotIn("队长", passive[3])
-            self.assertNotIn("能量减少", passive[3])
+            attribute, first, second, *_ = patch.COMBINATIONS[combination]
+            dual = first + second
+            job_line = ("属性抗性降低的效果提升50%", f"{dual}属性的防御提升效果提升12%",
+                        f"{dual}属性的伤害降低效果提升12%", f"{dual}属性的伤害提升效果提升12%")[job]
+            self.assertEqual(passive[3].split("<br>"), [
+                "《常驻发动》", "己方全员/提升50000点全伤害上限", "追加EX技能:",
+                f"己方全员/提升8%{dual}属性的物理＆魔法伤害", f"己方全员/{job_line}",
+            ], card_id)
+            self.assertEqual(passive[11:13], [attribute, patch.JOBS[job]])
+            self.assertEqual((passive[9], passive[19]), ("PASSIVE", "SELF"))
+            self.assertEqual(passive[36:48], [""] * 12)
+            self.assertTrue(all(role[9] == "FRIEND_ALL" for role in passive_roles))
+            self.assertEqual(passive_roles[0][25:27], [attribute, "ALL"])
             self.assertEqual(len(passive_roles), 4 if job == 0 else 5)
             self.assertEqual(passive_roles[0][8:10], ["DAMAGE_BOOST", "FRIEND_ALL"])
             self.assertEqual(int(passive_roles[0][21]), 80)
-            self.assertEqual([(role[8], role[23], role[24]) for role in passive_roles[1:3]],
-                             [("PARAM_LIMIT_BREAK_FIXED", "50000000", "0"),
-                              ("PARAM_LIMIT_BREAK_FIXED", "50000000", "0")])
+            self.assertEqual([(role[8], role[21], role[23], role[24]) for role in passive_roles[1:3]],
+                             [("PARAM_LIMIT_BREAK_FIXED", "ATK", "50000000", "0"),
+                              ("PARAM_LIMIT_BREAK_FIXED", "INT", "50000000", "0")])
             if job == 0:
                 self.assertEqual((passive_roles[3][8], passive_roles[3][25], passive_roles[3][23]),
                                  ("ATTR_DEF_DOWN_BOOST", "NULL", "500"))
             else:
                 function = ("DEF_UP_BOOST", "ATK_BREAK_BOOST", "ATK_UP_BOOST")[job - 1]
                 self.assertEqual([role[8] for role in passive_roles[3:]], [function, function])
+                parameters = ("DEF", "MDEF") if job == 1 else ("ATK", "INT")
+                self.assertEqual([(r[23], r[25], r[26]) for r in passive_roles[3:]],
+                                 [("120", attribute, p) for p in parameters])
 
     def test_descriptions_and_resource_receipt(self):
         inventory = {entry["path"]: entry for entry in self.manifest["files"]}
@@ -215,6 +229,23 @@ class Dual9CGeneratedTests(unittest.TestCase):
             active = self.skills[card[39]][0]
             # Every numeric example shown in the design document is dynamic in game text.
             self.assertFalse(re.search(r"(?<!\d)(?:450000|1200000|100000|50000)(?:点|%)", active[3]), active[3])
+
+    def test_cumulative_effects_are_documented(self):
+        standard = patch.SPEC_PATH.with_name("CARD_STANDARD.md").read_text(encoding="utf-8")
+        documented = set(re.findall(r"^\|\s*`([A-Z0-9_]+)`", standard, re.MULTILINE))
+        references = (
+            ((38, 39, 44), self.skills, self.roles),
+            ((40, 41, 42, 43, 45, 46), self.passives, self.support_roles),
+        )
+        for card_id in self.receipt["all_card_ids"]:
+            card, = self.cards[str(card_id)]
+            for columns, skills, roles in references:
+                for column in columns:
+                    if not card[column]:
+                        continue
+                    for branch in skills[card[column]]:
+                        for role in roles[branch[49]]:
+                            self.assertIn(role[8], documented, (card_id, branch[0], branch[49]))
 
     def test_grants_use_last_effect_slot_for_all_cumulative_cards(self):
         for card_id in self.receipt["all_card_ids"]:

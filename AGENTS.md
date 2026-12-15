@@ -10,15 +10,9 @@
 
 ## 卡牌技能调整
 
-- 新增或魔改卡牌时，按技能槽规范选用效果、核算槽位，按技能描述规范编写和验收文案。新遇到的原生效果须先核对行为和槽数，补入规范后再使用。[卡牌技能槽规范](docs/CARD_SKILL_SLOTS.md) · [卡牌技能描述规范](docs/CARD_SKILL_DESCRIPTION.md)
-- 卡牌魔改只使用现有技能效果、条件和槽位，禁止修改战斗结算逻辑。
-- 方案超出原生槽位限制时，先由用户调整效果或槽位分配。
-
-## 累计发布包
-
-- 发布目录包含可覆盖现有服务端根目录的 `KairiseiMA-Server-Update.zip`。ZIP 根目录包含 Windows amd64、Linux amd64、Linux arm64 服务端程序、部署脚本和 `release-manifest.json`。`resource-set/` 包含完整的服务端卡牌与战斗主表、运行时数据及 `resource-set.json`。`platform/pc/` 和 `platform/android/` 分别包含 master bundle、catalog、delivery 和本次更新所需的配套资源。保留相对于服务端根目录的部署路径。
-- ZIP 同级包含 `README.md`、相对基线的源码补丁、相关卡牌设计文档与技能规范、`release.json`、`SHA256SUMS.txt`、`verification/`。`README.md` 写明适用版本、变更内容、覆盖安装及回退步骤。`release.json` 记录源码基线、卡牌 ID、两平台内容 ID、文件校验和及验收状态。`verification/` 保存构建、测试、资源回读和补丁校验记录。
-- 发布前按服务端资源清单核对主表及资源文件，回读 PC／Android 的主表并校验内容 ID，核对 ZIP 与随包文件的 SHA-256，并在干净基线上验证源码补丁可应用。发布说明记录 PC／Android 的卡组界面、技能详情与实际战斗验收状态。
+- 新增或魔改卡牌、调整技能文案和打累计包时，统一执行[卡牌设计与发布标准](docs/CARD_STANDARD.md)。批次文档记录卡牌数据、特例与示例，新增批次同步更新标准索引和随包文档清单。
+- 只使用现有技能效果、条件和槽位，禁止修改战斗结算逻辑。新遇到的原生效果先核对行为和槽数，补入标准后再使用。超出原生限制时，先由用户调整效果或槽位分配。
+- 发布前按[累计发布](docs/CARD_STANDARD.md#累计发布)核对部署路径、主表与资源清单、双端回读和内容 ID、源码补丁、随包文件及 SHA-256，分别记录 PC 和 Android 的卡组、技能详情和实战验收状态。
 
 ## 日常开发
 

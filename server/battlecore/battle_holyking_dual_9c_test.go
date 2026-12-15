@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -113,6 +114,7 @@ func TestHolyKingDual9C(t *testing.T) {
 					finalEqual(t, "immediate sword gain", player.Burst, 50)
 				}
 				checkDual9CSingerSupport(t, catalog, id)
+				checkSingerCAfterPalomides(t, catalog, id)
 			} else {
 				finalEqual(t, "registered blessing", len(e.players[0].BlessHolds), 1)
 				finalEqual(t, "duration", e.players[0].BlessHolds[0].Remaining, 4)
@@ -189,6 +191,51 @@ func TestHolyKingDual9C(t *testing.T) {
 				finalEqual(t, "independent passive cost", e.effectiveCardCost(owner, slot, 9), 9)
 			}
 		})
+	}
+}
+
+func checkSingerCAfterPalomides(t *testing.T, catalog *CombatCatalog, id int) {
+	t.Helper()
+	e, palomides := finalEngine(catalog, 9, 10219020, 99)
+	e.players[0].Deck[1] = BattleCard{CardID: id, CardType: 2, Level: 80}
+	skill, _, err := catalog.CardSkill(id, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	singer := battleAction{memberType: 1, cardID: id, cardType: 2, cardLevel: 80, skill: skill}
+	e.turnActions = []battleAction{palomides, singer}
+	chains := battleActionChainCounts(e.turnActions)
+	if _, err := e.executePlayerAction(palomides, chains); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.executePlayerAction(singer, chains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) == 0 || rows[0].Command != CommandCardSkill || rows[0].Args[8] != int64(skill.FunctionID) || rows[0].Args[9] != 0 {
+		t.Fatalf("expected the unconditional Singer C skill, got %+v", rows)
+	}
+	// Each target needs all five result slots in the order consumed by the heal sequence.
+	for _, player := range e.players {
+		var commands []int
+		for _, row := range rows {
+			switch row.Command {
+			case 61, CommandBuff, 207:
+				if row.Args[0] == int64(player.MemberType) {
+					finalEqual(t, "effect slot", int(row.Args[1]), len(commands))
+					commands = append(commands, row.Command)
+				}
+			}
+		}
+		if !slices.Equal(commands, []int{61, CommandBuff, CommandBuff, CommandBuff, 207}) {
+			t.Fatalf("member %d heal/buff/burst sequence: %v", player.MemberType, commands)
+		}
+		for _, param := range []string{"ATK", "INT"} {
+			buff := mod2Effect(t, player.Effects, "ATK_UP_BY_SELF_PARAM", param)
+			finalEqual(t, "full-level support after heal", buff.Value, 30000+e.players[0].HP/2)
+			finalEqual(t, "support duration", buff.Remaining, 3)
+		}
+		finalEqual(t, "combined sword gain", player.Burst, 30+50)
 	}
 }
 

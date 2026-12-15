@@ -290,6 +290,8 @@ def build(source, output, asset_map_path=None):
         kind: next(role for role in role_sets[skill_sets[skill_id][0][49]] if role[8] == "ATTACK_AA")
         for kind, skill_id in (("MAGIC", "11110944"), ("PHYSICS", "93000520"))
     }
+    # Partner Singer Arthur & Enid uses the same heal, three buffs and burst sequence.
+    partner_heal = role_sets[skill_sets["14307422"][0][49]]
     rich_card = cards_by_id["99873006"][0]
     for combination_index, combination in enumerate(COMBINATIONS):
         attribute, first_name, second_name, character, source_card_id = combination
@@ -353,8 +355,14 @@ def build(source, output, asset_map_path=None):
                     call_preview = re.sub(r"\{(\d+)\}", lambda m: f"{{{int(m[1]) + 50}}}", call_text)
                     active_branches.append((blessing, [("RANDOM", 0)]))
                 active_text += "<br>━━祝福━━<br>" + call_preview
-            active_visual = (attack_visuals[category[2]] if category[0] == "ATTACK" else
-                             normal_roles[0])
+            if category[0] == "HEAL":
+                require([r[8:10] for r in active_branches[0][0]] == [r[8:10] for r in partner_heal],
+                        "Singer C effects must match the native 14307422 animation order")
+                active_visual = partner_heal[0]
+            elif category[0] == "ATTACK":
+                active_visual = attack_visuals[category[2]]
+            else:
+                active_visual = normal_roles[0]
             for branch, (payload, conditions) in enumerate(active_branches):
                 skill, roles = emit(active_base, active_id, active_id + branch, branch, payload,
                                     conditions, active_text if branch == 0 else "", active_visual, display_for(payload))

@@ -137,6 +137,29 @@ class Dual9CGeneratedTests(unittest.TestCase):
                 first, second = patch.COMBINATIONS[combination][1:3]
                 self.assertEqual(support[3], f"{first}属性/{second}属性伤害{rates[tier] // 10}%上升")
 
+    def test_singer_c_uses_partner_heal_sequence(self):
+        partner, = self.skills[self.cards["10228004"][0][39]]
+        native = self.roles[partner[49]]
+        self.assertEqual(native[0][1], "player_skill_heal_buff3_burst_0sp")
+        for card_id in range(99873076, 99873081):
+            with self.subTest(card_id=card_id):
+                card, = self.cards[str(card_id)]
+                active, = self.skills[card[39]]
+                self.assertEqual(active[7:11] + active[12:14] + [active[19]],
+                                 ["HEAL", "", "", "RECOVERY", "SINGER", "MAGIC", "USER_ALL"])
+                self.assertEqual(active[36:48], [""] * 12)
+                self.assertEqual(active[4:6], ["1", "1"])
+                roles = self.roles[active[49]]
+                self.assertEqual([r[1:10] for r in roles], [r[1:10] for r in native])
+                self.assertEqual([r[20:27] for r in roles], [
+                    ["0", "2500000", "0", "0", "MND", "", ""],
+                    ["3", "ATK", "HP", "500", "0", "375", "0"],
+                    ["3", "INT", "HP", "500", "0", "375", "0"],
+                    ["2", "150", "", "", "", "", ""],
+                    ["50", "0", "", "", "", "", ""],
+                ])
+                self.assertEqual([r[30] for r in roles], ["0"] * 5)
+
     def test_canonical_original_artwork_sources(self):
         expected = [10149033, 10215065, 10218101, 10222180, 10211001,
                     10186004, 10261005, 10212089, 10212105, 10174073,

@@ -44,6 +44,21 @@ WEAKNESS_TARGETS = (
     ("DARK", "LIGHT", "ELECTRIC"),
 )
 WEAKNESS_SKILLS = {(0, 2), (2, 1), (2, 2), (3, 1)}
+# Native dual-attribute skill IDs by job and A/B/C. A blessing attacks independently
+# of its parent, including on the Millionaire defense and Thief jamming cards.
+NORMAL_ATTACK_SKILL = "10201031"  # Mercenary dual-attribute physical normal attack.
+ACTIVE_ATTACK_SKILLS = {
+    "MERCENARY": ("11101732", "11115522", "11109072"),
+    "MILLIONAIRE": ("12102412", "12102032", None),
+    "THIEF": ("13206012", "13208572", None),
+    "SINGER": ("14201682", "10201641", None),
+}
+BLESSING_ATTACK_SKILLS = {
+    "MERCENARY": ("11115862", "11115862", "11112092"),
+    "MILLIONAIRE": ("12103202", "12103202", "12103202"),
+    "THIEF": ("13208342", "13208342", "13207682"),
+    "SINGER": ("14202072", "14202072", None),
+}
 
 
 def level_growth(value):
@@ -115,7 +130,7 @@ def inline_bless_description(call_text, blessing, active_branches):
     return re.sub(r"\{(\d+)\}", lambda m: f"{{{offset + 7 + references.index(m[1])}}}", call_text)
 
 
-def effects_for(job, variant, attribute, templates, attack_visuals):
+def effects_for(job, variant, attribute, templates):
     def role(function, target, *parameters, chain=0):
         return mod2.role(templates[function], function, target, *parameters, chain=chain)
 
@@ -123,7 +138,7 @@ def effects_for(job, variant, attribute, templates, attack_visuals):
         start, growth = level_growth(450000)
         source = "ATK" if kind == "PHYSICS" else "INT"
         return role("ATTACK_AA", target, start, growth * 1000, 20000, 0, 7,
-                    source, attack_visuals[kind][26], attribute, kind, chain=chain)
+                    source, sanqian.ATTACK_CRITICAL, attribute, kind, chain=chain)
 
     def limit(parameter):
         start, growth = level_growth(100000)
@@ -286,10 +301,6 @@ def build(source, output, asset_map_path=None):
     require(not CARD_IDS & runtime_cards.keys(), "Runtime card ID collision")
     require(all(row[19] == "ENEMY_ALL" for skill in sanqian.MERCENARY_ACTIVE_IDS for row in skill_sets[skill]),
             "Build the mercenary Sanqian area-attack baseline first")
-    attack_visuals = {
-        kind: next(role for role in role_sets[skill_sets[skill_id][0][49]] if role[8] == "ATTACK_AA")
-        for kind, skill_id in (("MAGIC", "11110944"), ("PHYSICS", "93000520"))
-    }
     # Partner Singer Arthur & Enid uses the same heal, three buffs and burst sequence.
     partner_heal = role_sets[skill_sets["14307422"][0][49]]
     rich_card = cards_by_id["99873006"][0]
@@ -330,16 +341,21 @@ def build(source, output, asset_map_path=None):
             normal[3] = normal[3].replace(
                 f"{first_name}属性", f"{first_name}{second_name}属性")
             additions["skill_player.csv"].append(normal)
-            for original_role in normal_roles:
+            normal_visual = (sanqian.attack_visual(
+                skill_sets, role_sets, NORMAL_ATTACK_SKILL, JOBS[job], normal[13], attribute,
+                normal[19]) if normal[7] == "ATTACK" else normal_roles[0])
+            for role_index, original_role in enumerate(normal_roles):
                 role = original_role.copy()
                 role[0] = str(normal_id)
-                for slot in attribute_slots.get(role[8], []):
-                    if role[20 + slot] in attributes:
-                        role[20 + slot] = attribute
+                if role_index == 0:
+                    role[1:8] = normal_visual[1:8]
+                for parameter in attribute_slots.get(role[8], []):
+                    if role[20 + parameter] in attributes:
+                        role[20 + parameter] = attribute
                 additions["skill_role_player.csv"].append(role)
 
             active_branches, blessing, active_target, category, call_kind = effects_for(
-                job, variant, attribute, templates, attack_visuals)
+                job, variant, attribute, templates)
             active_base = (skill_sets[job_card[39]][0] if category[0] == "ATTACK" else source_normal).copy()
             active_base[1] = active_base[2] = "圣王／" + character
             active_base[7], active_base[10], active_base[13] = category
@@ -348,6 +364,9 @@ def build(source, output, asset_map_path=None):
             active_text, call_text = description(examples, job, variant, attribute, active_branches[0][0], blessing)
             active_slots = [len(payload) for payload, _ in active_branches]
             if blessing:
+                call_visual = sanqian.attack_visual(
+                    skill_sets, role_sets, BLESSING_ATTACK_SKILLS[JOBS[job]][variant],
+                    JOBS[job], call_kind, attribute, "ENEMY_ALL")
                 if (job, variant) in WEAKNESS_SKILLS:
                     call_preview = inline_bless_description(call_text, blessing, active_branches)
                 else:
@@ -360,12 +379,15 @@ def build(source, output, asset_map_path=None):
                         "Singer C effects must match the native 14307422 animation order")
                 active_visual = partner_heal[0]
             elif category[0] == "ATTACK":
-                active_visual = attack_visuals[category[2]]
+                active_visual = sanqian.attack_visual(
+                    skill_sets, role_sets, ACTIVE_ATTACK_SKILLS[JOBS[job]][variant],
+                    JOBS[job], category[2], attribute, active_target)
             else:
                 active_visual = normal_roles[0]
             for branch, (payload, conditions) in enumerate(active_branches):
+                visual = call_visual if conditions == [("RANDOM", 0)] else active_visual
                 skill, roles = emit(active_base, active_id, active_id + branch, branch, payload,
-                                    conditions, active_text if branch == 0 else "", active_visual, display_for(payload))
+                                    conditions, active_text if branch == 0 else "", visual, display_for(payload))
                 additions["skill_player.csv"].append(skill)
                 additions["skill_role_player.csv"].extend(roles)
             if blessing:
@@ -375,7 +397,7 @@ def build(source, output, asset_map_path=None):
                     "ATTACK", "ATTACK" if call_kind == "PHYSICS" else "SORCERY", call_kind)
                 call_base[14], call_base[19] = "0", "ENEMY_ALL"
                 skill, roles = emit(call_base, call_id, call_id, 0, blessing, [], call_text,
-                                    attack_visuals[call_kind], display_for(blessing))
+                                    call_visual, display_for(blessing))
                 skill[28:36] = ["ENEMY_ACTION_END", "4", "SELF_PLAY_COST_NUM", "0", "0", "2", "0", ""]
                 additions["skill_player.csv"].append(skill)
                 additions["skill_role_player.csv"].extend(roles)

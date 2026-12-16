@@ -11,6 +11,27 @@ from test_card_mod2_patch import native_thumbnail_value
 
 
 class SanqianSafetyTests(unittest.TestCase):
+    def test_attack_visual_uses_first_role_and_validates_native_source(self):
+        skill = [""] * 51
+        skill[7], skill[11:14], skill[19], skill[49] = (
+            "ATTACK", ["ICE_DARK", "THIEF", "MAGIC"], "ENEMY_ALL", "7")
+        first, hit = [""] * 33, [""] * 33
+        first[1], first[3], first[8] = (
+            "player_skill_magic_buff_0sp", "pl_magic_multi_debuff_c", "ATK_OP_PIERCING")
+        hit[8], hit[28] = "ATTACK_AA", "MAGIC"
+        skills, roles = {"1": [skill]}, {"7": [first, hit]}
+        args = (skills, roles, "1", "THIEF", "MAGIC", "FIRE_WIND", "ENEMY_ALL")
+        self.assertIs(patch.attack_visual(*args), first)
+        for row, column, wrong in ((skill, 12, "MERCENARY"), (skill, 13, "PHYSICS"),
+                                   (skill, 19, "ENEMY_ONE"), (skill, 11, "FIRE"),
+                                   (first, 1, "player_skill_slash_buff_0sp"),
+                                   (first, 3, "pl_magic_fire_sp"), (hit, 28, "PHYSICS")):
+            with self.subTest(column=column, wrong=wrong):
+                original, row[column] = row[column], wrong
+                with self.assertRaisesRegex(ValueError, "attack animation source"):
+                    patch.attack_visual(*args)
+                row[column] = original
+
     def test_receipt_from_before_command_rename_matches_equivalent_spec(self):
         previous_hash = "cc19729a34bc1895f2ca403a3be241ce5b56c6208a8a67a417676121df74318a"
         current_hash = patch.sha(patch.SPEC_PATH.read_bytes())
@@ -56,6 +77,23 @@ class SanqianGeneratedTests(unittest.TestCase):
         cls.roles = patch.grouped(cls.tables["skill_role_player.csv"])
         cls.passives = patch.grouped(cls.tables["support_skill.csv"])
         cls.passive_roles = patch.grouped(cls.tables["support_skill_role.csv"])
+
+    def test_attack_animations_match_job_and_element_without_copying_critical(self):
+        for index, cid in enumerate(sorted(patch.CARD_IDS)):
+            job, element = divmod(index, 5)
+            if job == 3:
+                continue
+            card = self.cards[str(cid)][0]
+            base = self.cards[str((10219001, 10219001, 10219031)[job] + element)][0]
+            source_id = patch.MILLIONAIRE_SLASH_SKILLS[element] if job == 1 else base[39]
+            source = self.roles[self.skills[source_id][0][49]][0]
+            for branch in self.skills[card[39]]:
+                with self.subTest(card=cid, branch=branch[49]):
+                    roles = self.roles[branch[49]]
+                    self.assertEqual(roles[0][1:8], source[1:8])
+                    self.assertEqual(roles[0][31], "10000")
+                    hit = next(row for row in roles if row[8] == "ATTACK_AA")
+                    self.assertEqual(hit[26], "150")
 
     def test_identity_and_ex_sources(self):
         self.assertEqual({c["card_id"] for c in self.receipt["cards"]}, patch.CARD_IDS)

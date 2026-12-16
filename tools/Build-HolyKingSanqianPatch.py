@@ -17,6 +17,9 @@ SOURCES = (10219001, 10219006, 10219011, 10219016)
 COSTS = (9, 5, 9, 5)
 MAX_LEVEL = 80
 MERCENARY_ACTIVE_IDS = {str(98073000 + element * 100) for element in range(5)}
+# Native single-target Millionaire slashes with a follow-up buff, in ATTRIBUTES order.
+MILLIONAIRE_SLASH_SKILLS = ("99990170", "92972031", "99990008", "12102252", "92965372")
+ATTACK_CRITICAL = 150  # ATTACK_AA p7 is independent of the animation source.
 TABLE_FOLDERS = {"card.csv": "cn602-card-master", "card_collection.csv": "cn602-card-master",
                  **{name: "cn602-battle-master" for name in mod2.TABLES[1:]}}
 CURE_DOTS = {
@@ -42,6 +45,21 @@ def grouped(rows):
         if row and row[0].isdigit():
             result.setdefault(row[0], []).append(row)
     return result
+
+
+def attack_visual(skills, roles, skill_id, job, kind, attribute, target):
+    """The first role carries the whole sequence, even when piercing precedes the hit."""
+    skill = skills[skill_id][0]
+    group = roles[skill[49]]
+    family = "slash" if job in ("MERCENARY", "MILLIONAIRE") else "magic"
+    element = "multi" if "_" in attribute else attribute.lower()
+    require(skill[7] == "ATTACK" and skill[12:14] == [job, kind] and skill[19] == target and
+            ("_" in skill[11]) == ("_" in attribute) and
+            any(r[8] == "ATTACK_AA" and r[28] == kind for r in group) and
+            group[0][1].startswith(f"player_skill_{family}_") and
+            group[0][3].startswith(f"pl_{family}_{element}_"),
+            f"Unexpected {job} {kind} {attribute} {target} attack animation source: {skill_id}")
+    return group[0]
 
 
 def texts(job, element, guard, cure_name):
@@ -80,7 +98,7 @@ def texts(job, element, guard, cure_name):
     return tuple(text.replace("\n", "<br>") for text in (active, passive, call))
 
 
-def programs(job, element, active_base, passive_base, templates, visual, attack_visual):
+def programs(job, element, active_base, passive_base, templates, visual):
     index = job * 5 + element
     active_id = 98073000 + index * 100
     passive_id, call_id = active_id + 50, active_id + 20 if job == 3 else 0
@@ -119,7 +137,7 @@ def programs(job, element, active_base, passive_base, templates, visual, attack_
     def attack(amount, rate, hits):
         b, q = mod2.growth(amount, max_level=MAX_LEVEL)
         return r("ATTACK_AA", "SELECT", b, q * 1000, rate * 10, 0, hits,
-                 "INT" if job == 2 else "ATK", int(attack_visual[26]), attribute,
+                 "INT" if job == 2 else "ATK", ATTACK_CRITICAL, attribute,
                  "MAGIC" if job == 2 else "PHYSICS", chain=100 if job in (0, 2) else 20)
 
     def emit(dest, roles, base, skill_id, role_id, branch, payload, conditions, text, animation, display):
@@ -245,16 +263,18 @@ def build(source, output):
         for element in range(5):
             index, card_id = job * 5 + element, 99873001 + job * 5 + element
             ref = cards_by_id[str(start + element)][0]
-            attacker = cards_by_id[str((10219031 if job == 2 else 10219001) + element)][0]
-            buff = cards_by_id[str(10219036 + element)][0]
-            attack_skills = skill_sets[attacker[39]]
-            attack_roles = role_sets[attack_skills[0][49]]
-            attack_role = next(r for r in attack_roles if r[8] == "ATTACK_AA")
-            active_base = skill_sets[buff[39]][0] if job == 3 else attack_skills[0]
+            base_card = cards_by_id[str((10219001, 10219001, 10219031, 10219036)[job] + element)][0]
+            active_base = skill_sets[base_card[39]][0]
             passive_base = passive_sets[ref[46]][0]
             templates["passive_visual"] = support_roles[passive_base[49]][0]
-            visual = role_sets[active_base[49]][0]
-            program = programs(job, element, active_base, passive_base, templates, visual, attack_role)
+            if job == 3:
+                visual = role_sets[active_base[49]][0]
+            else:
+                visual_id = MILLIONAIRE_SLASH_SKILLS[element] if job == 1 else active_base[0]
+                visual = attack_visual(skill_sets, role_sets, visual_id, JOBS[job],
+                                       "MAGIC" if job == 2 else "PHYSICS", mod2.ATTRIBUTES[element],
+                                       "ENEMY_ONE" if job == 1 else active_base[19])
+            program = programs(job, element, active_base, passive_base, templates, visual)
             for name, values in zip(mod2.TABLES[1:], program[:4]):
                 additions[name].extend(values)
             # Card details read the normal skill's cost, independently of the awakened skill.

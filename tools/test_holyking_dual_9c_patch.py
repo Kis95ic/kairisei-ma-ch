@@ -63,6 +63,62 @@ class Dual9CGeneratedTests(unittest.TestCase):
         cls.cards = patch.grouped(cls.card_rows)
         cls.runtime = json.loads((cls.root / cls.manifest["entrypoints"]["cn-card-master"]).read_bytes())
 
+    def test_native_attack_sequences_for_normals_actives_calls_and_mirrors(self):
+        active_sources = (("11101732", "11115522", "11109072"),
+                          ("12102412", "12102032", None),
+                          ("13206012", "13208572", None),
+                          ("14201682", "10201641", None))
+        call_sources = (("11115862", "11115862", "11112092"),
+                        ("12103202",) * 3,
+                        ("13208342", "13208342", "13207682"),
+                        ("14202072", "14202072", None))
+        for index, cid in enumerate(sorted(patch.CARD_IDS)):
+            job, combination = divmod(index, 15)
+            variant = combination // 5
+            card = self.cards[str(cid)][0]
+            normal = self.skills[card[38]][0]
+            if normal[7] == "ATTACK":
+                native = self.skills["10201031"][0]
+                self.assertEqual(self.roles[normal[49]][0][1:8], self.roles[native[49]][0][1:8])
+            for slot in (39, 44):
+                if not card[slot]:
+                    continue
+                for branch in self.skills[card[slot]]:
+                    mirror = branch[36:38] == ["RANDOM", "0"]
+                    source_id = (call_sources if slot == 44 or mirror else active_sources)[job][variant]
+                    if source_id is None:
+                        continue
+                    source = self.skills[source_id][0]
+                    roles = self.roles[branch[49]]
+                    with self.subTest(card=cid, branch=branch[49]):
+                        self.assertEqual(self.roles[source[49]][0][1:8], roles[0][1:8])
+                        self.assertEqual(source[12], patch.JOBS[job])
+                        self.assertEqual(source[13], next(r[28] for r in roles if r[8] == "ATTACK_AA"))
+                        self.assertEqual(source[19], "ENEMY_ALL" if mirror else branch[19])
+                        self.assertEqual(roles[0][31], "10000")
+                        self.assertEqual(next(r[26] for r in roles if r[8] == "ATTACK_AA"), "150")
+
+    def test_cumulative_140_card_attack_animation_families_and_attributes(self):
+        card_ids = patch.mod2.CARD_IDS | patch.sanqian.CARD_IDS | patch.CARD_IDS
+        self.assertEqual(len(card_ids), 140)
+        for cid in sorted(card_ids):
+            card = self.cards[str(cid)][0]
+            for slot in (38, 39, 44):
+                if not card[slot] or card[slot] == "0":
+                    continue
+                for branch in self.skills[card[slot]]:
+                    # Older batches retain non-attack metadata and visuals on preview-only mirrors.
+                    if branch[7] != "ATTACK":
+                        continue
+                    roles = self.roles[branch[49]]
+                    if not any(r[8] == "ATTACK_AA" for r in roles):
+                        continue
+                    family = "slash" if branch[12] in ("MERCENARY", "MILLIONAIRE") else "magic"
+                    element = "multi" if "_" in branch[11] else branch[11].lower()
+                    with self.subTest(card=cid, branch=branch[49]):
+                        self.assertTrue(roles[0][1].startswith(f"player_skill_{family}_"), roles[0][1])
+                        self.assertTrue(roles[0][3].startswith(f"pl_{family}_{element}_"), roles[0][3])
+
     def test_identity_cost_families_and_attributes(self):
         self.assertEqual({card["card_id"] for card in self.receipt["cards"]}, patch.CARD_IDS)
         rank = self.runtime["deck_rank_policy"]["cards"]
